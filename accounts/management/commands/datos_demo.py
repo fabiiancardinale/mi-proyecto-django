@@ -67,10 +67,11 @@ class Command(BaseCommand):
         if not settings.DEBUG:
             raise CommandError("Solo se puede usar con DJANGO_DEBUG=True.")
         motor = settings.DATABASES["default"]["ENGINE"]
-        if not motor.endswith("sqlite3"):
+        if not (motor.endswith("sqlite3") or settings.PERMITIR_DATOS_DEMO):
             raise CommandError(
-                "Solo funciona con la base local SQLite (DJANGO_USAR_SQLITE=True). "
-                "Así nunca se cargan usuarios de prueba en la base real."
+                "Solo funciona con la base local SQLite (DJANGO_USAR_SQLITE=True) o en el "
+                "entorno Docker local (DJANGO_PERMITIR_DATOS_DEMO=True). Así nunca se cargan "
+                "usuarios de prueba en la base real."
             )
 
         random.seed(7)

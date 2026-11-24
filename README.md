@@ -5,7 +5,25 @@ monitoreo de los equipos Wecon.
 
 ---
 
-## Ver el proyecto en local
+## Desarrollo local con Docker (recomendado)
+
+Solo necesitas Docker Desktop encendido. Levanta Django y MySQL 8, el mismo
+motor que producción:
+
+```bash
+docker compose up -d --build                      # http://localhost:8000
+docker compose exec web python manage.py datos_demo   # admin / demo1234
+docker compose exec web python manage.py test
+docker compose logs -f web                        # ver el servidor
+docker compose down                               # apagar (los datos quedan)
+docker compose down -v                            # apagar y borrar la base local
+```
+
+El código se monta en el contenedor: al guardar un archivo, el servidor se
+recarga solo. MySQL queda accesible desde el PC en `localhost:3307`
+(usuario `ematel`, clave `ematel-local`). Son claves solo de desarrollo.
+
+## Ver el proyecto en local sin Docker
 
 Requiere Python 3.10 o superior. No necesitas MySQL: en local se usa SQLite.
 

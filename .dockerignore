@@ -1,0 +1,15 @@
+.git
+.venv
+venv
+env
+__pycache__
+*.pyc
+staticfiles
+media
+db.sqlite3
+app_movil
+.env
+.env.*
+*.pdf
+*.apk
+*.aab

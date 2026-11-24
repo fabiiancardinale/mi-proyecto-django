@@ -161,6 +161,10 @@ else:
         }
     }
 
+# Solo el docker-compose de desarrollo la activa: permite cargar datos de
+# prueba (manage.py datos_demo) en una base MySQL local.
+PERMITIR_DATOS_DEMO = env_bool("DJANGO_PERMITIR_DATOS_DEMO", False)
+
 AUTH_USER_MODEL = "accounts.User"
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "home"

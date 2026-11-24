@@ -1,0 +1,60 @@
+# Entorno de desarrollo local: Django + MySQL 8 (igual motor que producción).
+#
+#   docker compose up -d --build          levantar (web en http://localhost:8000)
+#   docker compose exec web python manage.py datos_demo
+#   docker compose exec web python manage.py test
+#   docker compose logs -f web            ver el servidor
+#   docker compose down                   apagar (los datos se conservan)
+#   docker compose down -v                apagar y BORRAR la base local
+#
+# Las claves de abajo son solo para desarrollo; producción usa su propio .env.
+
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ematel
+      MYSQL_USER: ematel
+      MYSQL_PASSWORD: ematel-local
+      MYSQL_ROOT_PASSWORD: root-local
+      TZ: America/Santiago
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "3307:3306"   # 3307 para no chocar con un MySQL instalado en el PC
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot-local"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  web:
+    build: .
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
+    environment:
+      DJANGO_SECRET_KEY: solo-para-desarrollo-local
+      DJANGO_DEBUG: "True"
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,0.0.0.0
+      DJANGO_CSRF_TRUSTED_ORIGINS: http://localhost:8000,http://127.0.0.1:8000
+      DJANGO_COOKIES_SEGURAS: "False"
+      DJANGO_SSL_REDIRECT: "False"
+      DJANGO_USAR_SQLITE: "False"
+      DJANGO_PERMITIR_DATOS_DEMO: "True"
+      DB_NOMBRE: ematel
+      DB_USUARIO: ematel
+      DB_PASSWORD: ematel-local
+      DB_HOST: db
+      DB_PUERTO: "3306"
+      TZ: America/Santiago
+    volumes:
+      - .:/app        # los cambios en el código se ven al instante
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:
