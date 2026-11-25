@@ -178,13 +178,22 @@ class ClienteApi {
     }
   }
 
+  /// Envía la petición. Si la conexión se corta (por ejemplo, el servidor
+  /// cerró una conexión que quedó abierta sin uso, o la red móvil se cayó un
+  /// instante) se reintenta una vez antes de mostrar el error.
   Future<http.Response> _enviar(Future<http.Response> Function() peticion) async {
-    try {
-      return await peticion().timeout(_tiempoMaximo);
-    } on TimeoutException {
-      throw ErrorApi('El servidor no responde. Revisa tu conexión.');
-    } on http.ClientException {
-      throw ErrorApi('No se pudo conectar con el servidor ($servidor).');
+    for (var intento = 1; ; intento++) {
+      try {
+        return await peticion().timeout(_tiempoMaximo);
+      } on TimeoutException {
+        throw ErrorApi('El servidor no responde. Revisa tu conexión.');
+      } on http.ClientException {
+        if (intento < 2) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          continue;
+        }
+        throw ErrorApi('No se pudo conectar con el servidor ($servidor).');
+      }
     }
   }
 

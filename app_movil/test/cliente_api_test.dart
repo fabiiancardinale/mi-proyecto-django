@@ -26,6 +26,31 @@ void main() {
     expect(otra.servidor, 'http://82.25.79.89');
   });
 
+  test('si la conexión se corta una vez, reintenta y funciona', () async {
+    var llamadas = 0;
+    final api = ClienteApi(cliente: MockClient((r) async {
+      llamadas++;
+      if (llamadas == 1) throw http.ClientException('Connection closed before full header was received');
+      return _json({'access': 'a1', 'refresh': 'r1'});
+    }));
+    await api.iniciarSesion('hotel', 'x', servidor: 'http://s');
+    expect(api.tieneSesion, isTrue);
+    expect(llamadas, 2);
+  });
+
+  test('si la conexión falla dos veces, muestra el error', () async {
+    var llamadas = 0;
+    final api = ClienteApi(cliente: MockClient((r) async {
+      llamadas++;
+      throw http.ClientException('Connection refused');
+    }));
+    await expectLater(
+      api.iniciarSesion('hotel', 'x', servidor: 'http://s'),
+      throwsA(isA<ErrorApi>().having((e) => e.mensaje, 'mensaje', contains('No se pudo conectar'))),
+    );
+    expect(llamadas, 2);
+  });
+
   test('credenciales malas dan un mensaje claro', () async {
     final api = ClienteApi(cliente: MockClient((_) async => _json({'detail': 'x'}, 401)));
     expect(
