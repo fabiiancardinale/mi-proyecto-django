@@ -1,44 +1,13 @@
 /* =====================================================================
-   EMATEL · listado de clientes (admin/clientes.html)
-   Modales de detalle y edición.
+   EMATEL · modal para editar un cliente
+   Se usa en el listado (admin/clientes.html) y en la ficha (admin/cliente.html).
+   Botones: <button class="js-editar" data-id="ID">, con las fichas en
+   {{ fichas|json_script:"fichas-usuarios" }}.
    ===================================================================== */
 (() => {
   'use strict';
-  const { csrf, leerJSON, abrirModal, cerrarModal } = window.EMATEL;
+  const { csrf, leerJSON, abrirModal } = window.EMATEL;
   const fichas = leerJSON('fichas-usuarios') || {};
-
-  /* --------------------------- Modal de detalle ------------------------ */
-  const modalDetalle = document.getElementById('modalDetalle');
-  let fichaAbierta = null;
-
-  function mostrarDetalle(f) {
-    fichaAbierta = f;
-    const poner = (clave, valor) => {
-      const el = modalDetalle.querySelector(`[data-d="${clave}"]`);
-      if (el) el.textContent = valor || '—';
-      return el;
-    };
-
-    poner('inicial', (f.username || '?').charAt(0).toUpperCase());
-    poner('username', f.username);
-    ['email', 'last_login', 'date_joined', 'location', 'external_id', 'manager_name',
-     'address', 'last_maintenance', 'next_maintenance'].forEach((c) => poner(c, f[c]));
-    poner('intervalo', f.maintenance_interval_months ? `${f.maintenance_interval_months} meses` : '');
-    if (!f.last_login) poner('last_login', 'Nunca');
-
-    const rol = poner('rol', f.role_label);
-    rol.className = 'badge' + (f.role === 'admin' ? ' badge-dark' : '');
-    const estado = poner('estado', f.is_active ? 'Activo' : 'Inactivo');
-    estado.className = 'badge' + (f.is_active ? ' badge-ok' : '');
-
-    const tel = poner('phone', f.phone);
-    if (f.phone) tel.href = 'tel:' + f.phone.replace(/\s+/g, ''); else tel.removeAttribute('href');
-
-    const link = poner('link', f.link || 'Sin link configurado');
-    if (/^https?:\/\//i.test(f.link || '')) link.href = f.link; else link.removeAttribute('href');
-
-    abrirModal(modalDetalle);
-  }
 
   /* --------------------------- Modal de edición ------------------------ */
   const modalEditar = document.getElementById('modalEditar');
@@ -103,11 +72,6 @@
     }
   });
 
-  /* ------------------------- Botones de la tabla ----------------------- */
-  document.querySelectorAll('.js-ver').forEach((b) => b.addEventListener('click', () => mostrarDetalle(fichas[b.dataset.id])));
+  /* ------------------------------ Botones ------------------------------ */
   document.querySelectorAll('.js-editar').forEach((b) => b.addEventListener('click', () => mostrarEdicion(fichas[b.dataset.id])));
-  document.getElementById('detalleEditar').addEventListener('click', () => {
-    cerrarModal(modalDetalle);
-    if (fichaAbierta) mostrarEdicion(fichaAbierta);
-  });
 })();

@@ -534,13 +534,22 @@ class AltaDeConsumoAdminTest(TestCase):
         self.client.force_login(self.admin)
 
     def test_alta_por_formulario(self):
-        self.client.post(reverse("admin_consumo"), {
-            "user": self.cliente.id, "year": "2025", "month_choice": "jul",
+        r = self.client.post(reverse("usuario_detalle", args=[self.cliente.id]), {
+            "year": "2025", "month_choice": "jul",
             "m3_water": "99.9", "m3_gas": "55.5", "cost": "300000",
         })
+        self.assertRedirects(r, reverse("usuario_detalle", args=[self.cliente.id]))
         registro = GasConsumption.objects.get(user=self.cliente, year=2025, month="jul")
         self.assertEqual(registro.m3_water, Decimal("99.90"))
         self.assertEqual(registro.cost, Decimal("300000"))
+
+    def test_el_cliente_lo_fija_la_url_y_no_el_formulario(self):
+        otro = User.objects.create_user("hotel", password="x", role="user")
+        self.client.post(reverse("usuario_detalle", args=[self.cliente.id]), {
+            "user": otro.id, "year": "2025", "month_choice": "ago", "m3_gas": "10",
+        })
+        self.assertTrue(GasConsumption.objects.filter(user=self.cliente, month="ago").exists())
+        self.assertFalse(GasConsumption.objects.filter(user=otro).exists())
 
     def test_alta_por_json(self):
         respuesta = self.client.post(
@@ -804,24 +813,31 @@ class ApiAdministracionTest(TestCase):
 
 
 class PaginasAdminSeparadasTest(TestCase):
-    """Panel, Clientes y Consumo son páginas distintas con el mismo menú."""
+    """Panel y Clientes en el menú; el consumo vive en la ficha de cada cliente."""
 
     def setUp(self):
         self.admin = User.objects.create_user("jefe", password="x", role="admin")
         self.cliente = User.objects.create_user("farmacia", "f@e.cl", "x", role="user")
         self.client.force_login(self.admin)
 
+    def _paginas(self):
+        return [reverse("admin_dashboard"), reverse("usuarios_lista"), reverse("create_user"),
+                reverse("usuario_detalle", args=[self.cliente.id])]
+
     def test_el_menu_aparece_completo_en_todas_las_paginas(self):
-        enlaces = [reverse(n) for n in ("admin_dashboard", "usuarios_lista", "admin_consumo")]
-        for nombre in ("admin_dashboard", "usuarios_lista", "admin_consumo", "create_user"):
-            with self.subTest(pagina=nombre):
-                html = self.client.get(reverse(nombre)).content.decode()
+        enlaces = [reverse("admin_dashboard"), reverse("usuarios_lista")]
+        for url in self._paginas():
+            with self.subTest(pagina=url):
+                html = self.client.get(url).content.decode()
                 for enlace in enlaces:
                     self.assertIn(f'href="{enlace}"', html)
+                self.assertNotIn('<span>Consumo</span>', html)
 
     def test_marca_como_activa_la_pagina_actual(self):
-        html = self.client.get(reverse("create_user")).content.decode()
-        self.assertIn(f'href="{reverse("usuarios_lista")}" class="nav-item is-active"', html)
+        activo = f'href="{reverse("usuarios_lista")}" class="nav-item is-active"'
+        for url in (reverse("create_user"), reverse("usuario_detalle", args=[self.cliente.id])):
+            with self.subTest(pagina=url):
+                self.assertIn(activo, self.client.get(url).content.decode())
 
     def test_el_panel_solo_muestra_resumenes(self):
         respuesta = self.client.get(reverse("admin_dashboard"))
@@ -830,17 +846,31 @@ class PaginasAdminSeparadasTest(TestCase):
         self.assertNotContains(respuesta, 'id="formEditar"')
         self.assertNotContains(respuesta, 'name="m3_water"')
 
-    def test_enlaces_antiguos_del_panel_redirigen(self):
-        r = self.client.get(reverse("admin_dashboard") + f"?selected_user={self.cliente.id}")
-        self.assertRedirects(r, reverse("admin_consumo") + f"?selected_user={self.cliente.id}")
+    def test_enlaces_antiguos_redirigen_a_la_ficha(self):
+        ficha = reverse("usuario_detalle", args=[self.cliente.id])
+        for url in (reverse("admin_dashboard"), reverse("admin_consumo")):
+            with self.subTest(origen=url):
+                self.assertRedirects(self.client.get(f"{url}?selected_user={self.cliente.id}"), ficha)
+        self.assertRedirects(self.client.get(reverse("admin_consumo")), reverse("usuarios_lista"))
         r = self.client.get(reverse("admin_dashboard") + "?q=farma")
         self.assertRedirects(r, reverse("usuarios_lista") + "?q=farma")
 
-    def test_consumo_muestra_el_cliente_elegido(self):
-        services.registrar_consumo(user=self.cliente, year=2025, month="mar", m3_gas=7)
-        r = self.client.get(reverse("admin_consumo") + f"?selected_user={self.cliente.id}")
-        self.assertTemplateUsed(r, "admin/consumo.html")
-        self.assertContains(r, "de farmacia")
+    def test_el_listado_lleva_a_la_ficha(self):
+        r = self.client.get(reverse("usuarios_lista"))
+        self.assertContains(r, f'href="{reverse("usuario_detalle", args=[self.cliente.id])}"')
+
+    def test_la_ficha_muestra_todo_el_cliente(self):
+        Profile.objects.filter(user=self.cliente).update(location="Santiago Centro", phone="+56 9 1111 2222")
+        services.registrar_consumo(user=self.cliente, year=2025, month="mar", m3_gas=7, cost=1000)
+        r = self.client.get(reverse("usuario_detalle", args=[self.cliente.id]))
+        self.assertTemplateUsed(r, "admin/cliente.html")
+        for texto in ("farmacia", "Santiago Centro", "+56 9 1111 2222", 'id="graficoGas"',
+                      'name="m3_gas"', 'id="formEditar"', "Marzo"):
+            self.assertContains(r, texto)
+        self.assertContains(r, f'href="{reverse("usuarios_lista")}"')  # volver al listado
+
+    def test_ficha_de_cliente_inexistente_da_404(self):
+        self.assertEqual(self.client.get(reverse("usuario_detalle", args=[99999])).status_code, 404)
 
     def test_crear_cliente_vuelve_al_listado(self):
         r = self.client.post(reverse("create_user"), {
@@ -852,9 +882,9 @@ class PaginasAdminSeparadasTest(TestCase):
 
     def test_cliente_no_entra_a_las_paginas_admin(self):
         self.client.force_login(self.cliente)
-        for nombre in ("usuarios_lista", "admin_consumo"):
-            with self.subTest(pagina=nombre):
-                self.assertRedirects(self.client.get(reverse(nombre)), reverse("user_dashboard"))
+        for url in (reverse("usuarios_lista"), reverse("usuario_detalle", args=[self.cliente.id])):
+            with self.subTest(pagina=url):
+                self.assertRedirects(self.client.get(url), reverse("user_dashboard"))
 
 
 class ResumenPanelTest(TestCase):
@@ -904,3 +934,76 @@ class ResumenPanelTest(TestCase):
         r = services.resumen_panel(self.hoy)
         self.assertEqual(r["reportados"], 0)
         self.assertEqual(r["ranking"], [])
+
+
+class ResumenClienteTest(TestCase):
+    def setUp(self):
+        self.hoy = datetime.date(2026, 3, 15)
+        self.cliente = User.objects.create_user("hotel", password="x", role="user")
+
+    def test_compara_mismo_periodo_y_ultimo_mes(self):
+        services.registrar_consumo(user=self.cliente, year=2026, month="feb", m3_gas=90)
+        services.registrar_consumo(user=self.cliente, year=2025, month="feb", m3_gas=100)
+        services.registrar_consumo(user=self.cliente, year=2025, month="nov", m3_gas=500)
+        r = services.resumen_cliente(self.cliente, self.hoy)
+        self.assertEqual(r["consumo"]["gas"]["actual"], 90.0)
+        self.assertEqual(r["consumo"]["gas"]["variacion"], -10.0)
+        self.assertEqual(r["ultimo"], "Febrero 2026")
+        self.assertFalse(r["registrado_mes"])
+        self.assertEqual(r["total_registros"], 3)
+
+    def test_sin_registros(self):
+        r = services.resumen_cliente(self.cliente, self.hoy)
+        self.assertIsNone(r["ultimo"])
+        self.assertEqual(r["total_registros"], 0)
+
+
+class FichaClientePestanasTest(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user("jefe", password="x", role="admin")
+        self.cliente = User.objects.create_user("hotel", password="x", role="user")
+        self.client.force_login(self.admin)
+        self.url = reverse("usuario_detalle", args=[self.cliente.id])
+
+    def test_tiene_las_tres_pestanas_y_el_boton_de_registro(self):
+        r = self.client.get(self.url)
+        for pestana in ("resumen", "registros", "datos"):
+            self.assertContains(r, f'data-pestana="{pestana}"')
+            self.assertContains(r, f'data-panel="{pestana}"')
+        self.assertContains(r, 'data-abrir-modal="modalConsumo"')
+        self.assertNotContains(r, "data-abierto")
+
+    def test_si_el_registro_falla_vuelve_con_el_modal_abierto(self):
+        r = self.client.post(self.url, {"year": "2025", "month_choice": "jul"})  # sin agua ni gas
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'id="modalConsumo" class="modal" aria-hidden="true" data-abierto')
+        self.assertFalse(GasConsumption.objects.filter(user=self.cliente).exists())
+
+
+class MiConsumoComoLaFichaTest(TestCase):
+    """El cliente ve la misma estructura que la ficha del admin, sin sus opciones."""
+
+    def setUp(self):
+        self.cliente = User.objects.create_user("hotel", "h@e.cl", "x", role="user")
+        self.client.force_login(self.cliente)
+        self.url = reverse("user_dashboard")
+
+    def test_misma_estructura_de_pestanas_y_modal(self):
+        services.registrar_consumo(user=self.cliente, year=2025, month="mar", m3_gas=7)
+        r = self.client.get(self.url)
+        for pestana in ("resumen", "registros", "datos"):
+            self.assertContains(r, f'data-pestana="{pestana}"')
+        self.assertContains(r, 'data-abrir-modal="modalConsumo"')
+        self.assertContains(r, 'id="graficoGas"')
+        self.assertContains(r, 'id="reportes"')
+
+    def test_sin_opciones_de_administrador(self):
+        r = self.client.get(self.url)
+        self.assertNotContains(r, 'name="cost"')       # el costo lo carga el admin
+        self.assertNotContains(r, "js-editar")
+        self.assertNotContains(r, "usuarios/")         # nada de gestión de clientes
+        self.assertNotContains(r, 'id="formEditar"')
+
+    def test_si_falla_vuelve_con_el_modal_abierto(self):
+        r = self.client.post(self.url, {"year": "2025", "month_choice": "jul"})
+        self.assertContains(r, 'id="modalConsumo" class="modal" aria-hidden="true" data-abierto')

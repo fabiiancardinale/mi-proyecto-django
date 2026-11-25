@@ -32,6 +32,7 @@ urlpatterns = [
     # Gestión de usuarios
     path("usuarios/", views.lista_usuarios, name="usuarios_lista"),
     path("usuarios/nuevo/", views.create_user, name="create_user"),
+    path("usuarios/<int:pk>/", views.usuario_detalle, name="usuario_detalle"),
     path("usuarios/<int:pk>/editar/", views.editar_usuario, name="usuario_editar"),
     path("usuarios/<int:pk>/eliminar/", views.eliminar_usuario, name="usuario_eliminar"),
 

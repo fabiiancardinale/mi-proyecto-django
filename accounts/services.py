@@ -453,3 +453,40 @@ def resumen_panel(hoy=None) -> dict:
             "anterior": serie_clientes(previo),
         },
     }
+
+
+def resumen_cliente(user, hoy=None) -> dict:
+    """Indicadores de la ficha de un cliente: año en curso contra el mismo
+    periodo del año anterior, último mes registrado y si ya cargó el mes."""
+    hoy = hoy or timezone.localdate()
+    anio, previo = hoy.year, hoy.year - 1
+    meses_periodo = list(months.ABREVIATURAS[: hoy.month])
+    mes_actual = months.ABREVIATURAS[hoy.month - 1]
+
+    registros = GasConsumption.objects.filter(user=user)
+    actual = _totales(registros.filter(year=anio))
+    anterior = _totales(registros.filter(year=previo, month__in=meses_periodo))
+
+    ultimo = None
+    for year, mes in registros.order_by().values_list("year", "month"):
+        posicion = months.a_posicion(mes)
+        if posicion is not None and (ultimo is None or (year, posicion) > ultimo):
+            ultimo = (year, posicion)
+
+    return {
+        "anio": anio,
+        "anio_previo": previo,
+        "periodo": f"ene–{mes_actual}",
+        "mes_actual": months.NOMBRES[hoy.month - 1],
+        "consumo": {
+            clave: {
+                "actual": actual[clave],
+                "anterior": anterior[clave],
+                "variacion": _variacion_pct(actual[clave], anterior[clave]),
+            }
+            for clave in ("agua", "gas", "costo")
+        },
+        "ultimo": f"{months.NOMBRES[ultimo[1]]} {ultimo[0]}" if ultimo else None,
+        "registrado_mes": registros.filter(year=anio, month=mes_actual).exists(),
+        "total_registros": registros.count(),
+    }

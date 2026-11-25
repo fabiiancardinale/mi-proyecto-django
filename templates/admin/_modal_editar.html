@@ -1,0 +1,50 @@
+{% comment %}Modal para editar un cliente. Requiere {{ fichas|json_script:"fichas-usuarios" }} y js/clientes.js.{% endcomment %}
+<div id="modalEditar" class="modal" aria-hidden="true">
+  <div class="modal-backdrop" data-cerrar></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="tituloEditar">
+    <div class="modal-head">
+      <h3 id="tituloEditar">Editar cliente</h3>
+      <button type="button" class="modal-close" data-cerrar aria-label="Cerrar"><i class="fas fa-xmark"></i></button>
+    </div>
+
+    <form id="formEditar" class="modal-body" novalidate>
+      <div id="e-error" class="alert alert-error hidden"><i class="fas fa-circle-exclamation"></i><div></div></div>
+
+      <div class="modal-section">Cuenta</div>
+      <div class="form-grid cols-2">
+        <div class="field"><label class="label" for="e-username">Usuario</label><input id="e-username" name="username" class="input" required><div class="err" data-error="username"></div></div>
+        <div class="field"><label class="label" for="e-email">Email</label><input id="e-email" type="email" name="email" class="input"><div class="err" data-error="email"></div></div>
+        <div class="field">
+          <label class="label" for="e-role">Rol</label>
+          <select id="e-role" name="role" class="input"><option value="user">Usuario</option><option value="admin">Administrador</option></select>
+          <div class="err" data-error="role"></div>
+        </div>
+        <div class="field">
+          <label class="label" for="e-activo">Estado</label>
+          <select id="e-activo" name="is_active" class="input"><option value="True">Activo</option><option value="">Inactivo</option></select>
+          <div class="err" data-error="is_active"></div>
+        </div>
+      </div>
+
+      <div class="modal-section">Sitio</div>
+      <div class="form-grid cols-2">
+        <div class="field"><label class="label" for="e-location">Ubicación</label><input id="e-location" name="location" class="input"><div class="err" data-error="location"></div></div>
+        <div class="field"><label class="label" for="e-external">ID externo</label><input id="e-external" name="external_id" class="input"><div class="err" data-error="external_id"></div></div>
+        <div class="field"><label class="label" for="e-manager">Encargado</label><input id="e-manager" name="manager_name" class="input"><div class="err" data-error="manager_name"></div></div>
+        <div class="field"><label class="label" for="e-phone">Teléfono</label><input id="e-phone" name="phone" class="input"><div class="err" data-error="phone"></div></div>
+        <div class="field span-all"><label class="label" for="e-address">Dirección</label><input id="e-address" name="address" class="input"><div class="err" data-error="address"></div></div>
+        <div class="field span-all">
+          <label class="label" for="e-link">Link del equipo (Wecon)</label>
+          <input id="e-link" type="url" name="link" class="input" placeholder="https://…" spellcheck="false">
+          <div class="help">El cliente lo abre con el botón «Ver mi caldera».</div>
+          <div class="err" data-error="link"></div>
+        </div>
+      </div>
+    </form>
+
+    <div class="modal-foot">
+      <button type="button" class="btn" data-cerrar>Cancelar</button>
+      <button type="submit" class="btn btn-primary" form="formEditar" id="btnGuardarEdicion"><i class="fas fa-floppy-disk"></i> Guardar cambios</button>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,30 @@
+{% comment %}
+  Modal para registrar consumo. Se abre con <button data-abrir-modal="modalConsumo">.
+    {% include "includes/modal_consumo.html" with form=form titulo="..." abierto=bool con_costo=bool %}
+{% endcomment %}
+<div id="modalConsumo" class="modal" aria-hidden="true" {% if abierto %}data-abierto{% endif %}>
+  <div class="modal-backdrop" data-cerrar></div>
+  <div class="modal-panel modal-sm" role="dialog" aria-modal="true" aria-labelledby="tituloConsumo">
+    <div class="modal-head">
+      <h3 id="tituloConsumo">{{ titulo }}</h3>
+      <button type="button" class="modal-close" data-cerrar aria-label="Cerrar"><i class="fas fa-xmark"></i></button>
+    </div>
+    <form method="post" id="formConsumo" class="modal-body" novalidate>
+      {% csrf_token %}
+      <p class="help">Si el mes ya existe, solo cambian los campos que completes.</p>
+      {% include "includes/form_errors.html" with form=form %}
+      <div class="form-grid cols-2">
+        {% include "includes/field.html" with field=form.month_choice %}
+        {% include "includes/field.html" with field=form.year %}
+        {% include "includes/field.html" with field=form.m3_water %}
+        {% include "includes/field.html" with field=form.m3_gas %}
+        {% if con_costo %}{% include "includes/field.html" with field=form.cost %}{% endif %}
+        {% include "includes/field.html" with field=form.day opcional=True %}
+      </div>
+    </form>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-cerrar>Cancelar</button>
+      <button type="submit" class="btn btn-primary" form="formConsumo"><i class="fas fa-floppy-disk"></i> Guardar registro</button>
+    </div>
+  </div>
+</div>

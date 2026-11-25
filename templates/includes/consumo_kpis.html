@@ -1,0 +1,31 @@
+{% comment %}
+  Indicadores de consumo de un cliente. Lo usan la ficha del admin y "Mi consumo".
+    {% include "includes/consumo_kpis.html" with r=resumen %}   (r = services.resumen_cliente)
+{% endcomment %}
+{% with c=r.consumo %}
+<div class="kpi-grid">
+  <article class="kpi">
+    <div class="kpi-top"><span class="kpi-icon water"><i class="fas fa-droplet"></i></span> Agua {{ r.anio }}</div>
+    <div class="kpi-value">{{ c.agua.actual|floatformat:"0g" }}<span class="unit">m³</span></div>
+    <div class="kpi-sub">{% include "includes/delta.html" with pct=c.agua.variacion %} vs {{ r.periodo }} {{ r.anio_previo }}</div>
+  </article>
+  <article class="kpi">
+    <div class="kpi-top"><span class="kpi-icon gas"><i class="fas fa-fire-flame-simple"></i></span> Gas {{ r.anio }}</div>
+    <div class="kpi-value">{{ c.gas.actual|floatformat:"0g" }}<span class="unit">m³</span></div>
+    <div class="kpi-sub">{% include "includes/delta.html" with pct=c.gas.variacion %} vs {{ r.periodo }} {{ r.anio_previo }}</div>
+  </article>
+  <article class="kpi">
+    <div class="kpi-top"><span class="kpi-icon cost"><i class="fas fa-sack-dollar"></i></span> Costo {{ r.anio }}</div>
+    <div class="kpi-value">${{ c.costo.actual|floatformat:"0g" }}</div>
+    <div class="kpi-sub">{% include "includes/delta.html" with pct=c.costo.variacion %} vs {{ r.periodo }} {{ r.anio_previo }}</div>
+  </article>
+  <article class="kpi">
+    <div class="kpi-top"><span class="kpi-icon {% if r.registrado_mes %}ok{% else %}warn{% endif %}"><i class="fas fa-clipboard-check"></i></span> Último registro</div>
+    <div class="kpi-value small-value">{{ r.ultimo|default:"Sin registros" }}</div>
+    <div class="kpi-sub">
+      {% if r.registrado_mes %}{{ r.mes_actual }} ya está registrado
+      {% else %}Falta {{ r.mes_actual|lower }} · <button type="button" class="link-btn" data-abrir-modal="modalConsumo">Registrar</button>{% endif %}
+    </div>
+  </article>
+</div>
+{% endwith %}

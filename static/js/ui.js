@@ -72,5 +72,41 @@
     });
   });
 
+  /* ------------------------- Abrir modales con botón -------------------
+     <button data-abrir-modal="idDelModal">. Un modal con data-abierto se
+     abre al cargar la página (por ejemplo, para mostrar errores del form). */
+  document.querySelectorAll('[data-abrir-modal]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const modal = document.getElementById(b.dataset.abrirModal);
+      if (!modal) return;
+      abrirModal(modal);
+      const primero = modal.querySelector('input:not([type=hidden]), select, textarea');
+      if (primero) setTimeout(() => primero.focus(), 50);
+    });
+  });
+  document.querySelectorAll('.modal[data-abierto]').forEach(abrirModal);
+
+  /* ------------------------ Pestañas de página -------------------------
+     <nav data-pestanas><button data-pestana="resumen">…</nav>
+     <section data-panel="resumen">…
+     La pestaña activa queda en la URL (#registros) para poder volver a ella. */
+  document.querySelectorAll('[data-pestanas]').forEach((barra) => {
+    const botones = Array.from(barra.querySelectorAll('[data-pestana]'));
+    const paneles = Array.from(document.querySelectorAll('[data-panel]'));
+    const mostrar = (id, actualizarUrl) => {
+      if (!botones.some((b) => b.dataset.pestana === id)) id = botones[0].dataset.pestana;
+      botones.forEach((b) => {
+        const activa = b.dataset.pestana === id;
+        b.classList.toggle('is-active', activa);
+        b.setAttribute('aria-selected', activa ? 'true' : 'false');
+      });
+      paneles.forEach((p) => { p.hidden = p.dataset.panel !== id; });
+      if (actualizarUrl) history.replaceState(null, '', `#${id}`);
+      document.dispatchEvent(new CustomEvent('pestana:mostrada', { detail: id }));
+    };
+    botones.forEach((b) => b.addEventListener('click', () => mostrar(b.dataset.pestana, true)));
+    mostrar(location.hash.slice(1), false);
+  });
+
   window.EMATEL = { csrf, postJSON, leerJSON, abrirModal, cerrarModal };
 })();

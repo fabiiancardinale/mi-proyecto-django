@@ -1,0 +1,120 @@
+{% extends "layouts/app.html" %}
+{% load static %}
+
+{% block title %}{{ cliente.username }}{% endblock %}
+
+{% block content %}
+
+<!-- ============================== Cabecera ============================== -->
+<header class="page-head">
+  <div>
+    <div class="eyebrow"><a href="{% url 'usuarios_lista' %}"><i class="fas fa-arrow-left"></i> Clientes</a></div>
+    <div class="profile-head">
+      <span class="avatar lg">{{ cliente.username|slice:":1"|upper }}</span>
+      <div>
+        <h1>{{ cliente.username }}</h1>
+        <div class="badges">
+          {% if cliente.role == "admin" %}<span class="badge badge-dark">Administrador</span>{% else %}<span class="badge">Cliente</span>{% endif %}
+          {% if cliente.is_active %}<span class="badge badge-ok"><span class="dot"></span> Activo</span>{% else %}<span class="badge"><span class="dot"></span> Inactivo</span>{% endif %}
+          {% if perfil.location %}<span class="badge"><i class="fas fa-location-dot"></i> {{ perfil.location }}</span>{% endif %}
+          {% if not perfil.link %}<span class="badge badge-warn"><i class="fas fa-link-slash"></i> Sin link Wecon</span>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn btn-primary" data-abrir-modal="modalConsumo"><i class="fas fa-plus"></i> Registrar consumo</button>
+    {% if perfil.link %}
+      <a href="{{ perfil.link }}" target="_blank" rel="noopener noreferrer" class="btn"><i class="fas fa-arrow-up-right-from-square"></i> Ver caldera</a>
+    {% endif %}
+    <button type="button" class="btn js-editar" data-id="{{ cliente.id }}"><i class="fas fa-pen"></i> Editar</button>
+    <form action="{% url 'usuario_eliminar' pk=cliente.id %}" method="post"
+          data-confirmar="¿Eliminar a {{ cliente.username }}? Se borrarán también sus registros de consumo. Esta acción no se puede deshacer.">
+      {% csrf_token %}
+      <button class="btn btn-icon btn-danger-ghost" title="Eliminar cliente" aria-label="Eliminar cliente"><i class="fas fa-trash"></i></button>
+    </form>
+  </div>
+</header>
+
+<!-- ============================== Pestañas ============================== -->
+<nav class="page-tabs" data-pestanas role="tablist" aria-label="Secciones del cliente">
+  <button type="button" class="page-tab" data-pestana="resumen" role="tab"><i class="fas fa-chart-line"></i> Resumen</button>
+  <button type="button" class="page-tab" data-pestana="registros" role="tab"><i class="fas fa-table-list"></i> Registros <span class="count">{{ r.total_registros }}</span></button>
+  <button type="button" class="page-tab" data-pestana="datos" role="tab"><i class="fas fa-id-card"></i> Datos del cliente</button>
+</nav>
+
+<!-- ---------------------------- Resumen ---------------------------- -->
+<section class="tab-panel stack" data-panel="resumen" role="tabpanel">
+  {% include "includes/consumo_kpis.html" with r=r %}
+  {% include "includes/consumo_grafico.html" with series=series %}
+</section>
+
+<!-- ---------------------------- Registros ---------------------------- -->
+<section class="tab-panel" data-panel="registros" role="tabpanel" hidden>
+  {% include "includes/consumo_registros.html" with rows=rows anios=years_in_rows total=r.total_registros vacio="Este cliente aún no tiene registros." %}
+</section>
+
+<!-- ------------------------- Datos del cliente ------------------------- -->
+<section class="tab-panel" data-panel="datos" role="tabpanel" hidden>
+  <div class="layout-halves">
+    <section class="card">
+      <div class="card-head">
+        <div><h2><i class="fas fa-address-book"></i> Contacto y sitio</h2></div>
+        <button type="button" class="btn btn-sm btn-ghost js-editar" data-id="{{ cliente.id }}"><i class="fas fa-pen"></i> Editar</button>
+      </div>
+      <table class="kv-table">
+        <tr><th>Email</th><td>{{ cliente.email|default:"—" }}</td></tr>
+        <tr><th>Encargado</th><td>{{ perfil.manager_name|default:"—" }}</td></tr>
+        <tr><th>Teléfono</th><td>{% if perfil.phone %}<a href="tel:{{ perfil.phone|cut:' ' }}">{{ perfil.phone }}</a>{% else %}—{% endif %}</td></tr>
+        <tr><th>Ubicación</th><td>{{ perfil.location|default:"—" }}</td></tr>
+        <tr><th>Dirección</th><td>{{ perfil.address|default:"—" }}</td></tr>
+        <tr><th>ID externo</th><td class="mono">{{ perfil.external_id|default:"—" }}</td></tr>
+        <tr><th>Equipo Wecon</th><td>{% if perfil.link %}<a href="{{ perfil.link }}" target="_blank" rel="noopener noreferrer" class="break">{{ perfil.link }}</a>{% else %}<span class="badge badge-warn"><i class="fas fa-triangle-exclamation"></i> Sin link</span>{% endif %}</td></tr>
+      </table>
+    </section>
+
+    <div class="stack">
+      <section class="card">
+        <div class="card-head"><div><h2><i class="fas fa-screwdriver-wrench"></i> Mantenciones</h2></div></div>
+        <table class="kv-table">
+          <tr><th>Última</th><td>{{ perfil.last_maintenance|date:"d/m/Y"|default:"—" }}</td></tr>
+          <tr><th>Próxima</th><td>
+            {% if perfil.next_maintenance %}
+              {{ perfil.next_maintenance|date:"d/m/Y" }}
+              {% with d=perfil.days_to_next_maintenance %}
+                {% if d < 0 %}<span class="badge badge-danger">Vencida</span>{% elif d <= 30 %}<span class="badge badge-warn">En {{ d }} d</span>{% endif %}
+              {% endwith %}
+            {% else %}—{% endif %}
+          </td></tr>
+          <tr><th>Intervalo</th><td>{% if perfil.maintenance_interval_months %}{{ perfil.maintenance_interval_months }} meses{% else %}—{% endif %}</td></tr>
+        </table>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><div><h2><i class="fas fa-user-shield"></i> Cuenta</h2></div></div>
+        <table class="kv-table">
+          <tr><th>Usuario</th><td>{{ cliente.username }}</td></tr>
+          <tr><th>Último acceso</th><td>{% if cliente.last_login %}{{ cliente.last_login|date:"d/m/Y H:i" }}{% else %}Nunca{% endif %}</td></tr>
+          <tr><th>Cliente desde</th><td>{{ cliente.date_joined|date:"d/m/Y" }}</td></tr>
+        </table>
+      </section>
+    </div>
+  </div>
+</section>
+
+{% with titulo="Registrar consumo · "|add:cliente.username %}
+  {% include "includes/modal_consumo.html" with form=form titulo=titulo abierto=abrir_registro con_costo=True %}
+{% endwith %}
+
+{% include "admin/_modal_editar.html" %}
+
+{{ fichas|json_script:"fichas-usuarios" }}
+{{ series|json_script:"series-consumo" }}
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="{% static 'js/graficos.js' %}"></script>
+<script src="{% static 'js/graficos_anios.js' %}"></script>
+<script src="{% static 'js/clientes.js' %}"></script>
+{% endblock %}

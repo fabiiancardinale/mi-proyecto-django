@@ -186,8 +186,8 @@ def _conteo_usuarios() -> dict:
 def admin_dashboard(request: HttpRequest) -> HttpResponse:
     """Pagina principal del administrador: solo metricas y resumenes."""
     # Enlaces antiguos apuntaban a secciones de esta pagina (?q=..., ?selected_user=...).
-    if request.GET.get("selected_user"):
-        return redirect(f"{reverse('admin_consumo')}?{request.GET.urlencode()}")
+    if _entero_o_none(request.GET.get("selected_user")):
+        return redirect("usuario_detalle", pk=int(request.GET["selected_user"]))
     if any(request.GET.get(k) for k in ("q", "role", "status", "page")):
         return redirect(f"{reverse('usuarios_lista')}?{request.GET.urlencode()}")
 
@@ -196,66 +196,60 @@ def admin_dashboard(request: HttpRequest) -> HttpResponse:
 
 @admin_required
 def admin_consumo(request: HttpRequest) -> HttpResponse:
-    """Graficos por cliente, alta de consumo y registros."""
-    hoy = timezone.localdate()
-    anio_actual, anio_previo = hoy.year, hoy.year - 1
+    """La antigua pestaña Consumo: ahora todo vive en la ficha de cada cliente."""
+    pk = _entero_o_none(request.GET.get("selected_user"))
+    if pk:
+        return redirect("usuario_detalle", pk=pk)
+    return redirect("usuarios_lista")
 
-    admin_form = AdminGasConsumptionForm(request.POST or None)
+
+@admin_required
+def usuario_detalle(request: HttpRequest, pk: int) -> HttpResponse:
+    """Ficha del cliente: datos, indicadores, gráficos, alta de consumo y registros."""
+    cliente = get_object_or_404(User.objects.select_related("profile"), pk=pk)
 
     if request.method == "POST":
-        if admin_form.is_valid():
-            datos = admin_form.cleaned_data
+        datos = request.POST.copy()
+        datos["user"] = str(cliente.pk)  # el cliente lo fija la URL, no el formulario
+        form = AdminGasConsumptionForm(datos)
+        if form.is_valid():
+            limpio = form.cleaned_data
             try:
                 registro, _ = services.registrar_consumo(
-                    user=datos["user"],
-                    year=datos["year"],
-                    month=datos.get("month_choice"),
-                    day=datos.get("day"),
-                    m3_water=datos.get("m3_water"),
-                    m3_gas=datos.get("m3_gas"),
-                    cost=datos.get("cost"),
+                    user=cliente,
+                    year=limpio["year"],
+                    month=limpio.get("month_choice"),
+                    day=limpio.get("day"),
+                    m3_water=limpio.get("m3_water"),
+                    m3_gas=limpio.get("m3_gas"),
+                    cost=limpio.get("cost"),
                 )
             except services.MesInvalido as exc:
                 messages.error(request, str(exc))
             else:
                 messages.success(
-                    request,
-                    f"Consumo guardado para {registro.user.username} "
-                    f"({registro.month_label} {registro.year}).",
+                    request, f"Consumo guardado ({registro.month_label} {registro.year})."
                 )
-                return redirect(f"{request.path}?selected_user={registro.user_id}")
+                return redirect("usuario_detalle", pk=cliente.pk)
         else:
             messages.error(request, "Revisa los datos del formulario.")
+    else:
+        form = AdminGasConsumptionForm(initial={"user": cliente.pk})
 
-    # ---- Usuario seleccionado para tabla y graficos ----
-    selected_user_id = request.GET.get("selected_user")
-    id_seleccionado = _entero_o_none(selected_user_id)
+    hoy = timezone.localdate()
+    filas = services.historial(cliente)
 
-    chart_data = services.datos_comparativa(
-        user_id=id_seleccionado,
-        anio_actual=anio_actual,
-        anio_previo=anio_previo,
-    )
-
-    # ---- Registros del usuario seleccionado ----
-    filas, totales, anio_tabla, usuario_sel = [], {}, None, None
-    if id_seleccionado:
-        usuario_sel = User.objects.filter(pk=id_seleccionado).first()
-        if usuario_sel:
-            admin_form.fields["user"].initial = usuario_sel.pk
-            filas = services.historial(usuario_sel)
-            anio_tabla = filas[0].year if filas else None
-            totales = services.resumen_anual(usuario_sel, anio_tabla)
-
-    return render(request, "admin/consumo.html", {
-        "chart_data": chart_data,
-        "admin_form": admin_form,
-        "selected_user": usuario_sel,
+    return render(request, "admin/cliente.html", {
+        "cliente": cliente,
+        "perfil": getattr(cliente, "profile", None),
+        "form": form,
+        "r": services.resumen_cliente(cliente, hoy),
+        "series": services.series_por_anio(cliente),
         "rows": filas,
         "years_in_rows": sorted({f.year for f in filas}, reverse=True),
-        "year_now_tbl": anio_tabla,
-        "totals": totales,
-        "users_for_filter": User.objects.order_by("username").only("id", "username"),
+        "fichas": {cliente.id: _ficha_usuario(cliente)},
+        # Si el registro falló, la página vuelve con el modal abierto y sus errores.
+        "abrir_registro": request.method == "POST",
     })
 
 
@@ -338,28 +332,19 @@ def user_dashboard(request: HttpRequest) -> HttpResponse:
         form = GasConsumptionForm()
 
     filas = services.historial(usuario)
-    anio_actual = filas[0].year if filas else None
-    resumen = services.resumen_anual(usuario, anio_actual)
 
-    # ---- Busqueda de un mes puntual ----
-    anios = services.anios_disponibles(usuario)
-    anio_pedido = _entero_o_none(request.GET.get("year")) or anio_actual
-    mes_pedido = (request.GET.get("month") or "").strip()
-    registro, comparativa = services.buscar_mes(usuario, anio_pedido, mes_pedido)
-
+    # Misma estructura que la ficha del cliente que ve el admin.
     return render(request, "user_dashboard.html", {
         "profile": perfil,
         "form": form,
+        "r": services.resumen_cliente(usuario),
         "rows": filas,
-        "year_now": anio_actual,
-        "totals": resumen,
+        "years_in_rows": services.anios_disponibles(usuario),
         "series": services.series_por_anio(usuario),
-        "years_available": anios,
-        "months_available": list(months.NOMBRES),
-        "selected_year": anio_pedido,
-        "selected_month": mes_pedido,
-        "current_entry": registro,
-        "yoy": comparativa,
+        # Año del reporte descargable: el más reciente con registros.
+        "year_now": filas[0].year if filas else None,
+        # Si el registro falló, la página vuelve con el modal abierto y sus errores.
+        "abrir_registro": request.method == "POST",
     })
 
 

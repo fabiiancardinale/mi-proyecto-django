@@ -1,0 +1,40 @@
+{% comment %}
+  Gráficos de agua y gas con selector de dos años. Requiere
+  {{ series|json_script:"series-consumo" }} (services.series_por_anio) y js/graficos_anios.js.
+{% endcomment %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2><i class="fas fa-chart-line"></i> Consumo mensual</h2>
+      <p class="sub">Compara dos años de registros</p>
+    </div>
+    {% if series %}
+      <div class="compare">
+        <label class="sr-only" for="anioA">Año principal</label>
+        <select id="anioA" class="input"></select>
+        <span class="vs">vs</span>
+        <label class="sr-only" for="anioB">Año de comparación</label>
+        <select id="anioB" class="input"></select>
+        <button type="button" class="btn btn-sm btn-icon btn-ghost" id="intercambiarAnios" title="Intercambiar años" aria-label="Intercambiar años">
+          <i class="fas fa-right-left"></i>
+        </button>
+      </div>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    {% if series %}
+      <div class="chart-grid">
+        <div>
+          <div class="chart-title"><h3><i class="fas fa-droplet water"></i> Agua (m³)</h3><span class="total" id="totalAgua"></span></div>
+          <div class="chart-box"><canvas id="graficoAgua" aria-label="Gráfico de consumo de agua"></canvas></div>
+        </div>
+        <div>
+          <div class="chart-title"><h3><i class="fas fa-fire-flame-simple gas"></i> Gas (m³)</h3><span class="total" id="totalGas"></span></div>
+          <div class="chart-box"><canvas id="graficoGas" aria-label="Gráfico de consumo de gas"></canvas></div>
+        </div>
+      </div>
+    {% else %}
+      <div class="empty-state"><i class="fas fa-chart-line"></i>Cuando haya registros de consumo verás aquí los gráficos.</div>
+    {% endif %}
+  </div>
+</section>

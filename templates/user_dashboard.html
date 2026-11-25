@@ -5,22 +5,31 @@
 
 {% block content %}
 
+<!-- ============================== Cabecera ============================== -->
 <header class="page-head">
   <div>
-    <div class="eyebrow">
-      <i class="fas fa-location-dot"></i>
-      {{ profile.location|default:"Mi caldera" }}{% if profile.external_id %} · <span class="mono">{{ profile.external_id }}</span>{% endif %}
+    <div class="eyebrow"><i class="fas fa-fire-flame-curved"></i> Mi caldera</div>
+    <div class="profile-head">
+      <span class="avatar lg">{{ request.user.username|slice:":1"|upper }}</span>
+      <div>
+        <h1>Hola, {{ request.user.first_name|default:request.user.username }}</h1>
+        <div class="badges">
+          {% if profile.location %}<span class="badge"><i class="fas fa-location-dot"></i> {{ profile.location }}</span>{% endif %}
+          {% if profile.external_id %}<span class="badge mono">{{ profile.external_id }}</span>{% endif %}
+          {% with d=profile.days_to_next_maintenance %}
+            {% if d is not None and d < 0 %}<span class="badge badge-danger"><i class="fas fa-screwdriver-wrench"></i> Mantención vencida</span>
+            {% elif d is not None and d <= 30 %}<span class="badge badge-warn"><i class="fas fa-screwdriver-wrench"></i> Mantención en {{ d }} d</span>{% endif %}
+          {% endwith %}
+        </div>
+      </div>
     </div>
-    <h1>Hola, {{ request.user.first_name|default:request.user.username }}</h1>
-    <p class="sub">Resumen del consumo de agua y gas de tu caldera.</p>
   </div>
-  {% if profile.link %}
-    <div class="actions">
-      <a href="{{ profile.link }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-        <i class="fas fa-gauge-high"></i> Ver mi caldera
-      </a>
-    </div>
-  {% endif %}
+  <div class="actions">
+    <button type="button" class="btn btn-primary" data-abrir-modal="modalConsumo"><i class="fas fa-plus"></i> Registrar consumo</button>
+    {% if profile.link %}
+      <a href="{{ profile.link }}" target="_blank" rel="noopener noreferrer" class="btn"><i class="fas fa-gauge-high"></i> Ver mi caldera</a>
+    {% endif %}
+  </div>
 </header>
 
 {% if not profile.link %}
@@ -33,279 +42,113 @@
   </div>
 {% endif %}
 
-<!-- ============================ Indicadores ============================ -->
-<section class="kpi-grid" aria-label="Indicadores {{ year_now|default:'' }}">
-  <article class="kpi">
-    <div class="kpi-top"><span class="kpi-icon water"><i class="fas fa-droplet"></i></span> Agua {{ year_now|default:"" }}</div>
-    <div class="kpi-value">{{ totals.total_water|floatformat:"1g"|default:"—" }}<span class="unit">m³</span></div>
-    <div class="kpi-sub">Promedio mensual <strong>{{ totals.water_avg|floatformat:"1g"|default:"—" }} m³</strong></div>
-  </article>
+<!-- ============================== Pestañas ============================== -->
+<nav class="page-tabs" data-pestanas role="tablist" aria-label="Secciones">
+  <button type="button" class="page-tab" data-pestana="resumen" role="tab"><i class="fas fa-chart-line"></i> Resumen</button>
+  <button type="button" class="page-tab" data-pestana="registros" role="tab"><i class="fas fa-table-list"></i> Registros <span class="count">{{ r.total_registros }}</span></button>
+  <button type="button" class="page-tab" data-pestana="datos" role="tab"><i class="fas fa-building"></i> Mi sitio y reportes</button>
+</nav>
 
-  <article class="kpi">
-    <div class="kpi-top"><span class="kpi-icon gas"><i class="fas fa-fire-flame-simple"></i></span> Gas {{ year_now|default:"" }}</div>
-    <div class="kpi-value">{{ totals.total_gas|floatformat:"1g"|default:"—" }}<span class="unit">m³</span></div>
-    <div class="kpi-sub">Promedio mensual <strong>{{ totals.gas_avg|floatformat:"1g"|default:"—" }} m³</strong></div>
-  </article>
-
-  <article class="kpi">
-    <div class="kpi-top"><span class="kpi-icon cost"><i class="fas fa-sack-dollar"></i></span> Costo {{ year_now|default:"" }}</div>
-    <div class="kpi-value">{% if totals.total_cost %}${{ totals.total_cost|floatformat:"0g" }}{% else %}—{% endif %}</div>
-    <div class="kpi-sub">Acumulado del año</div>
-  </article>
-
-  {% with dias=profile.days_to_next_maintenance %}
-  <article class="kpi">
-    <div class="kpi-top">
-      <span class="kpi-icon {% if dias is None %}{% elif dias < 0 %}danger{% elif dias <= 30 %}warn{% else %}ok{% endif %}">
-        <i class="fas fa-screwdriver-wrench"></i>
-      </span>
-      Próxima mantención
-    </div>
-    <div class="kpi-value">
-      {% if dias is None %}—{% elif dias < 0 %}Vencida{% else %}{{ dias }}<span class="unit">días</span>{% endif %}
-    </div>
-    <div class="kpi-sub">
-      {% if profile.next_maintenance %}
-        {% if dias < 0 %}<span class="badge badge-danger">Desde el {{ profile.next_maintenance|date:"d/m/Y" }}</span>
-        {% else %}{{ profile.next_maintenance|date:"d \d\e F Y" }}{% endif %}
-      {% else %}Sin fecha programada{% endif %}
-    </div>
-  </article>
-  {% endwith %}
+<!-- ---------------------------- Resumen ---------------------------- -->
+<section class="tab-panel stack" data-panel="resumen" role="tabpanel">
+  {% include "includes/consumo_kpis.html" with r=r %}
+  {% include "includes/consumo_grafico.html" with series=series %}
 </section>
 
-<div class="layout-aside">
+<!-- ---------------------------- Registros ---------------------------- -->
+<section class="tab-panel" data-panel="registros" role="tabpanel" hidden>
+  {% include "includes/consumo_registros.html" with rows=rows anios=years_in_rows total=r.total_registros vacio="Aún no tienes registros de consumo." %}
+</section>
 
-  <!-- ========================== Columna principal ========================== -->
-  <div class="stack">
-
+<!-- ------------------------- Mi sitio y reportes ------------------------- -->
+<section class="tab-panel" data-panel="datos" role="tabpanel" hidden>
+  <div class="layout-halves">
     <section class="card">
       <div class="card-head">
         <div>
-          <h2><i class="fas fa-chart-line"></i> Consumo mensual</h2>
-          <p class="sub">Compara dos años de tus registros</p>
-        </div>
-        {% if series %}
-        <div class="compare">
-          <label class="sr-only" for="anioA">Año principal</label>
-          <select id="anioA" class="input"></select>
-          <span class="vs">vs</span>
-          <label class="sr-only" for="anioB">Año de comparación</label>
-          <select id="anioB" class="input"></select>
-          <button type="button" class="btn btn-sm btn-icon btn-ghost" id="intercambiarAnios" title="Intercambiar años">
-            <i class="fas fa-right-left"></i>
-          </button>
-        </div>
-        {% endif %}
-      </div>
-
-      <div class="card-body">
-        {% if series %}
-          <div class="chart-grid">
-            <div>
-              <div class="chart-title">
-                <h3><i class="fas fa-droplet water"></i> Agua</h3>
-                <span class="total" id="totalAgua"></span>
-              </div>
-              <div class="chart-box"><canvas id="graficoAgua" aria-label="Gráfico de consumo de agua"></canvas></div>
-            </div>
-            <div>
-              <div class="chart-title">
-                <h3><i class="fas fa-fire-flame-simple gas"></i> Gas</h3>
-                <span class="total" id="totalGas"></span>
-              </div>
-              <div class="chart-box"><canvas id="graficoGas" aria-label="Gráfico de consumo de gas"></canvas></div>
-            </div>
-          </div>
-        {% else %}
-          <div class="empty-state">
-            <i class="fas fa-chart-line"></i>
-            Cuando registres tu primer consumo verás aquí los gráficos.
-          </div>
-        {% endif %}
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <div>
-          <h2><i class="fas fa-table-list"></i> Historial</h2>
-          <p class="sub">Variación contra el mismo mes del año anterior</p>
-        </div>
-        {% if years_available|length > 1 %}
-          <div class="tabs" data-tabs="historial" role="tablist">
-            {% for y in years_available %}
-              <button type="button" class="tab {% if forloop.first %}is-active{% endif %}" data-valor="{{ y }}">{{ y }}</button>
-            {% endfor %}
-            <button type="button" class="tab" data-valor="">Todo</button>
-          </div>
-        {% endif %}
-      </div>
-      <div class="table-wrap">
-        <table class="table compact">
-          <thead>
-            <tr>
-              <th>Mes</th>
-              <th class="num">Agua (m³)</th><th class="num">vs año ant.</th>
-              <th class="num">Gas (m³)</th><th class="num">vs año ant.</th>
-              <th class="num">Costo</th>
-            </tr>
-          </thead>
-          <tbody data-tabla="historial">
-            {% for r in rows %}
-              <tr data-valor="{{ r.year }}">
-                <td><span class="strong">{{ r.month_label }}</span> <span class="muted">{{ r.year }}</span></td>
-                <td class="num">{{ r.m3_water|floatformat:"2g"|default:"—" }}</td>
-                <td class="num">{% include "includes/delta.html" with pct=r.pct_water %}</td>
-                <td class="num">{{ r.m3_gas|floatformat:"2g"|default:"—" }}</td>
-                <td class="num">{% include "includes/delta.html" with pct=r.pct_gas %}</td>
-                <td class="num">{% if r.cost %}${{ r.cost|floatformat:"0g" }}{% else %}—{% endif %}</td>
-              </tr>
-            {% empty %}
-              <tr><td colspan="6" class="empty"><i class="fas fa-inbox"></i>Aún no tienes registros de consumo.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  </div>
-
-  <!-- =========================== Columna lateral =========================== -->
-  <aside class="stack">
-
-    <section class="card" id="registrar">
-      <div class="card-head">
-        <div>
-          <h2><i class="fas fa-plus"></i> Registrar consumo</h2>
-          <p class="sub">Si el mes ya existe, solo cambian los campos que completes</p>
+          <h2><i class="fas fa-building"></i> Mi sitio</h2>
+          <p class="sub">Si algún dato está mal, avísale a tu administrador</p>
         </div>
       </div>
-      <form method="post" class="card-body stack-sm" novalidate>
-        {% csrf_token %}
-        {% include "includes/form_errors.html" %}
-        <div class="form-grid cols-2">
-          {% include "includes/field.html" with field=form.month_choice %}
-          {% include "includes/field.html" with field=form.year %}
-          {% include "includes/field.html" with field=form.m3_water %}
-          {% include "includes/field.html" with field=form.m3_gas %}
-          {% include "includes/field.html" with field=form.day opcional=True %}
-          <div class="field">
-            <span class="label">&nbsp;</span>
-            <button type="submit" class="btn btn-primary btn-block"><i class="fas fa-floppy-disk"></i> Guardar</button>
-          </div>
-        </div>
-      </form>
-    </section>
-
-    <section class="card" id="buscar">
-      <div class="card-head">
-        <div>
-          <h2><i class="fas fa-magnifying-glass"></i> Buscar un mes</h2>
-          <p class="sub">Con comparación contra el año anterior</p>
-        </div>
-      </div>
-      <div class="card-body stack-sm">
-        <form method="get" action="#buscar" class="row">
-          <label class="sr-only" for="buscar-mes">Mes</label>
-          <select name="month" id="buscar-mes" class="input grow">
-            <option value="">Mes…</option>
-            {% for m in months_available %}
-              <option value="{{ m }}" {% if m == selected_month %}selected{% endif %}>{{ m }}</option>
-            {% endfor %}
-          </select>
-          <label class="sr-only" for="buscar-anio">Año</label>
-          <select name="year" id="buscar-anio" class="input grow">
-            {% for y in years_available %}
-              <option value="{{ y }}" {% if y == selected_year %}selected{% endif %}>{{ y }}</option>
-            {% empty %}
-              <option value="">—</option>
-            {% endfor %}
-          </select>
-          <button class="btn btn-icon" type="submit" title="Buscar"><i class="fas fa-arrow-right"></i></button>
-        </form>
-
-        {% if selected_month and current_entry %}
-          <table class="kv-table">
-            <tr>
-              <th><i class="fas fa-droplet water"></i> Agua</th>
-              <td>{{ current_entry.m3_water|floatformat:"2g"|default:"—" }} m³
-                {% if yoy %}<br>{% include "includes/delta.html" with pct=yoy.water_pct %} <span class="small muted">vs {{ yoy.prev_year }}</span>{% endif %}
-              </td>
-            </tr>
-            <tr>
-              <th><i class="fas fa-fire-flame-simple gas"></i> Gas</th>
-              <td>{{ current_entry.m3_gas|floatformat:"2g"|default:"—" }} m³
-                {% if yoy %}<br>{% include "includes/delta.html" with pct=yoy.gas_pct %} <span class="small muted">vs {{ yoy.prev_year }}</span>{% endif %}
-              </td>
-            </tr>
-            <tr>
-              <th>Costo</th>
-              <td>{% if current_entry.cost %}${{ current_entry.cost|floatformat:"0g" }}{% else %}—{% endif %}</td>
-            </tr>
-          </table>
-        {% elif selected_month %}
-          <p class="muted small">No hay registro para {{ selected_month }} {{ selected_year }}.</p>
-        {% endif %}
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-head"><h2><i class="fas fa-file-lines"></i> Reportes</h2></div>
-      <div class="card-body stack-sm" id="reportes"
-           data-url-guardar="{% url 'save_prefs' %}"
-           data-url-enviar="{% url 'email_report' %}"
-           data-anio="{{ year_now|default:'' }}">
-        <div class="form-grid cols-2">
-          <div class="field">
-            <label class="label" for="rep-frecuencia">Envío automático</label>
-            <select id="rep-frecuencia" class="input">
-              {% for valor, nombre in profile.FrecuenciaReporte.choices %}
-                <option value="{{ valor }}" {% if profile.report_frequency == valor %}selected{% endif %}>{{ nombre }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="field">
-            <label class="label" for="rep-formato">Formato</label>
-            <select id="rep-formato" class="input">
-              {% for valor, nombre in profile.FormatoReporte.choices %}
-                <option value="{{ valor }}" {% if profile.report_format == valor %}selected{% endif %}>{{ nombre }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="field span-all">
-            <label class="label" for="rep-email">Enviar a</label>
-            <input id="rep-email" type="email" class="input" value="{{ profile.report_email|default:request.user.email }}">
-          </div>
-        </div>
-
-        <div id="rep-estado" class="help hidden" role="status"></div>
-
-        <div class="row">
-          <a class="btn grow" id="rep-descargar"
-             href="{% url 'download_report' %}?year={{ year_now|default:'' }}&format={{ profile.report_format }}">
-            <i class="fas fa-download"></i> Descargar
-          </a>
-          <button type="button" class="btn grow" id="rep-enviar">
-            <i class="fas fa-paper-plane"></i> Enviar
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-head"><h2><i class="fas fa-building"></i> Mi sitio</h2></div>
       <table class="kv-table">
         <tr><th>Encargado</th><td>{{ profile.manager_name|default:"—" }}</td></tr>
         <tr><th>Teléfono</th><td>{{ profile.phone|default:"—" }}</td></tr>
-        <tr><th>Dirección</th><td>{{ profile.address|default:"—" }}</td></tr>
         <tr><th>Email</th><td>{{ request.user.email|default:"—" }}</td></tr>
-        <tr><th>Última mantención</th><td>{{ profile.last_maintenance|date:"d/m/Y"|default:"—" }}</td></tr>
-        <tr><th>Próxima mantención</th><td>{{ profile.next_maintenance|date:"d/m/Y"|default:"—" }}</td></tr>
-        <tr><th>Intervalo</th><td>{{ profile.maintenance_interval_months }} meses</td></tr>
+        <tr><th>Ubicación</th><td>{{ profile.location|default:"—" }}</td></tr>
+        <tr><th>Dirección</th><td>{{ profile.address|default:"—" }}</td></tr>
+        <tr><th>Mi caldera</th><td>{% if profile.link %}<a href="{{ profile.link }}" target="_blank" rel="noopener noreferrer">Abrir monitoreo</a>{% else %}<span class="badge badge-warn"><i class="fas fa-triangle-exclamation"></i> Sin link</span>{% endif %}</td></tr>
       </table>
     </section>
-  </aside>
-</div>
+
+    <div class="stack">
+      <section class="card">
+        <div class="card-head"><div><h2><i class="fas fa-screwdriver-wrench"></i> Mantenciones</h2></div></div>
+        <table class="kv-table">
+          <tr><th>Última</th><td>{{ profile.last_maintenance|date:"d/m/Y"|default:"—" }}</td></tr>
+          <tr><th>Próxima</th><td>
+            {% if profile.next_maintenance %}
+              {{ profile.next_maintenance|date:"d/m/Y" }}
+              {% with d=profile.days_to_next_maintenance %}
+                {% if d < 0 %}<span class="badge badge-danger">Vencida</span>{% elif d <= 30 %}<span class="badge badge-warn">En {{ d }} d</span>{% endif %}
+              {% endwith %}
+            {% else %}Sin fecha programada{% endif %}
+          </td></tr>
+          <tr><th>Intervalo</th><td>{{ profile.maintenance_interval_months }} meses</td></tr>
+        </table>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2><i class="fas fa-file-lines"></i> Reportes</h2>
+            <p class="sub">Descarga o recibe tu consumo por correo</p>
+          </div>
+        </div>
+        <div class="card-body stack-sm" id="reportes"
+             data-url-guardar="{% url 'save_prefs' %}"
+             data-url-enviar="{% url 'email_report' %}"
+             data-anio="{{ year_now|default:'' }}">
+          <div class="form-grid cols-2">
+            <div class="field">
+              <label class="label" for="rep-frecuencia">Envío automático</label>
+              <select id="rep-frecuencia" class="input">
+                {% for valor, nombre in profile.FrecuenciaReporte.choices %}
+                  <option value="{{ valor }}" {% if profile.report_frequency == valor %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label class="label" for="rep-formato">Formato</label>
+              <select id="rep-formato" class="input">
+                {% for valor, nombre in profile.FormatoReporte.choices %}
+                  <option value="{{ valor }}" {% if profile.report_format == valor %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field span-all">
+              <label class="label" for="rep-email">Enviar a</label>
+              <input id="rep-email" type="email" class="input" value="{{ profile.report_email|default:request.user.email }}">
+            </div>
+          </div>
+
+          <div id="rep-estado" class="help hidden" role="status"></div>
+
+          <div class="row">
+            <a class="btn grow" id="rep-descargar"
+               href="{% url 'download_report' %}?year={{ year_now|default:'' }}&format={{ profile.report_format }}">
+              <i class="fas fa-download"></i> Descargar
+            </a>
+            <button type="button" class="btn grow" id="rep-enviar">
+              <i class="fas fa-paper-plane"></i> Enviar
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+{% include "includes/modal_consumo.html" with form=form titulo="Registrar mi consumo" abierto=abrir_registro con_costo=False %}
 
 {{ series|json_script:"series-consumo" }}
 {% endblock %}
@@ -313,5 +156,6 @@
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="{% static 'js/graficos.js' %}"></script>
+<script src="{% static 'js/graficos_anios.js' %}"></script>
 <script src="{% static 'js/usuario.js' %}"></script>
 {% endblock %}

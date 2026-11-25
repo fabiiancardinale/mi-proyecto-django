@@ -1,0 +1,49 @@
+{% comment %}
+  Tabla de registros mensuales con filtro por año y variación interanual.
+    {% include "includes/consumo_registros.html" with rows=filas anios=anios total=n vacio="texto" %}
+{% endcomment %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2><i class="fas fa-table-list"></i> Registros</h2>
+      <p class="sub">{{ total }} mes{{ total|pluralize:"es" }} registrado{{ total|pluralize }} · variación contra el mismo mes del año anterior</p>
+    </div>
+    <div class="actions">
+      {% if anios|length > 1 %}
+        <div class="tabs" data-tabs="registros" role="tablist">
+          {% for y in anios %}
+            <button type="button" class="tab {% if forloop.first %}is-active{% endif %}" data-valor="{{ y }}">{{ y }}</button>
+          {% endfor %}
+          <button type="button" class="tab" data-valor="">Todo</button>
+        </div>
+      {% endif %}
+      <button type="button" class="btn btn-sm btn-primary" data-abrir-modal="modalConsumo"><i class="fas fa-plus"></i> Registrar</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table compact">
+      <thead>
+        <tr>
+          <th>Mes</th>
+          <th class="num">Agua (m³)</th><th class="num">vs año ant.</th>
+          <th class="num">Gas (m³)</th><th class="num">vs año ant.</th>
+          <th class="num">Costo (CLP)</th>
+        </tr>
+      </thead>
+      <tbody data-tabla="registros">
+        {% for f in rows %}
+          <tr data-valor="{{ f.year }}">
+            <td><span class="strong">{{ f.month_label }}</span> <span class="muted">{{ f.year }}</span></td>
+            <td class="num">{{ f.m3_water|floatformat:"2g"|default:"—" }}</td>
+            <td class="num">{% include "includes/delta.html" with pct=f.pct_water %}</td>
+            <td class="num">{{ f.m3_gas|floatformat:"2g"|default:"—" }}</td>
+            <td class="num">{% include "includes/delta.html" with pct=f.pct_gas %}</td>
+            <td class="num">{% if f.cost is not None %}${{ f.cost|floatformat:"0g" }}{% else %}—{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="empty"><i class="fas fa-inbox"></i>{{ vacio }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>

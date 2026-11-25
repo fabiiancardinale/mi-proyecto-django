@@ -67,7 +67,7 @@
           <div class="chart-box"><canvas id="panelGas" aria-label="Consumo mensual de gas"></canvas></div>
         </div>
       </div>
-      <div class="widget-foot"><a href="{% url 'admin_consumo' %}">Ver consumo por cliente <i class="fas fa-arrow-right"></i></a></div>
+      <div class="widget-foot"><a href="{% url 'usuarios_lista' %}">Ver el consumo de cada cliente <i class="fas fa-arrow-right"></i></a></div>
     </div>
   </details>
 
@@ -90,7 +90,7 @@
             <li>
               <span class="avatar sm">{{ u.username|slice:":1"|upper }}</span>
               <span class="grow">{{ u.username }}<small>{{ u.profile.location|default:"Sin ubicación" }}</small></span>
-              <a class="btn btn-sm btn-ghost" href="{% url 'admin_consumo' %}?selected_user={{ u.id }}">Registrar</a>
+              <a class="btn btn-sm btn-ghost" href="{% url 'usuario_detalle' u.id %}">Registrar</a>
             </li>
           {% endfor %}
         </ul>
@@ -145,7 +145,7 @@
             <li>
               <span class="avatar sm">{{ u.username|slice:":1"|upper }}</span>
               <span class="grow">{{ u.username }}<small>{{ u.profile.location|default:"Sin ubicación" }}</small></span>
-              <a class="btn btn-sm btn-ghost" href="{% url 'usuarios_lista' %}?q={{ u.username|urlencode }}">Configurar</a>
+              <a class="btn btn-sm btn-ghost" href="{% url 'usuario_detalle' u.id %}">Configurar</a>
             </li>
           {% endfor %}
         </ul>
@@ -170,7 +170,7 @@
           {% for f in r.ranking %}
             <li>
               <div class="row-between">
-                <a href="{% url 'admin_consumo' %}?selected_user={{ f.user_id }}" class="strong">{{ f.user__username }}</a>
+                <a href="{% url 'usuario_detalle' f.user_id %}" class="strong">{{ f.user__username }}</a>
                 <span class="small muted num">{{ f.gas|floatformat:"0g" }} m³ gas · {{ f.agua|floatformat:"0g" }} m³ agua</span>
               </div>
               <div class="bar"><span style="width: {{ f.pct }}%"></span></div>
@@ -199,7 +199,7 @@
             <tbody>
               {% for g in r.ultimos %}
                 <tr>
-                  <td><a href="{% url 'admin_consumo' %}?selected_user={{ g.user_id }}">{{ g.user.username }}</a></td>
+                  <td><a href="{% url 'usuario_detalle' g.user_id %}">{{ g.user.username }}</a></td>
                   <td>{{ g.month_label }} <span class="muted">{{ g.year }}</span></td>
                   <td class="num">{{ g.m3_water|floatformat:"1g"|default:"—" }}</td>
                   <td class="num">{{ g.m3_gas|floatformat:"1g"|default:"—" }}</td>
