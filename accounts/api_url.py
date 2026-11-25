@@ -3,12 +3,13 @@
 from django.urls import path
 
 from . import api_admin
-from .api_views import MeView, consumption_series, my_consumption, panel
+from .api_views import MeView, consumption_series, importar_consumo, my_consumption, panel
 
 urlpatterns = [
     path("me/", MeView.as_view(), name="api_me"),
     path("c_series/", consumption_series, name="api_c_series"),
     path("consumption/", my_consumption, name="api_my_consumption"),
+    path("consumption/importar/", importar_consumo, name="api_importar_consumo"),
     path("panel/", panel, name="api_panel"),
     path("admin/resumen/", api_admin.resumen, name="api_admin_resumen"),
     path("clientes/", api_admin.clientes, name="api_clientes"),

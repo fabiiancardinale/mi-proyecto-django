@@ -103,7 +103,7 @@
 </section>
 
 {% with titulo="Registrar consumo · "|add:cliente.username %}
-  {% include "includes/modal_consumo.html" with form=form titulo=titulo abierto=abrir_registro con_costo=True %}
+  {% include "includes/modal_consumo.html" with form=form titulo=titulo abierto=abrir_registro user_id=cliente.pk %}
 {% endwith %}
 
 {% include "admin/_modal_editar.html" %}
@@ -117,4 +117,5 @@
 <script src="{% static 'js/graficos.js' %}"></script>
 <script src="{% static 'js/graficos_anios.js' %}"></script>
 <script src="{% static 'js/clientes.js' %}"></script>
+<script src="{% static 'js/importar_excel.js' %}"></script>
 {% endblock %}

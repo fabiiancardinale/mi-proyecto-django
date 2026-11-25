@@ -16,6 +16,7 @@
   const colores = {
     water: css('--water', '#0891b2'),
     gas: css('--gas', '#e2730b'),
+    cost: css('--cost', '#0f9d6b'),
     prev: css('--prev', '#94a3b8'),
     linea: css('--line-soft', '#eef1f5'),
     texto: css('--fg-muted', '#66748a'),
@@ -27,8 +28,13 @@
 
   const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
   const numero = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 });
+  const pesos = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 0 });
+  const pesosCorto = new Intl.NumberFormat('es-CL', { notation: 'compact', maximumFractionDigits: 1 });
 
-  function opciones() {
+  /** Opciones comunes. unidad: 'm³' (consumo) o '$' (costo en pesos). */
+  function opciones(unidad = 'm³') {
+    const dinero = unidad === '$';
+    const valor = (v) => (dinero ? `$${pesos.format(v)}` : `${numero.format(v)} m³`);
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -39,7 +45,7 @@
           beginAtZero: true,
           border: { display: false },
           grid: { color: colores.linea },
-          ticks: { maxTicksLimit: 5, callback: (v) => numero.format(v) },
+          ticks: { maxTicksLimit: 5, callback: (v) => (dinero ? `$${pesosCorto.format(v)}` : numero.format(v)) },
         },
       },
       plugins: {
@@ -50,7 +56,7 @@
         tooltip: {
           padding: 10,
           callbacks: {
-            label: (c) => ` ${c.dataset.label}: ${c.parsed.y == null ? 'sin dato' : numero.format(c.parsed.y) + ' m³'}`,
+            label: (c) => ` ${c.dataset.label}: ${c.parsed.y == null ? 'sin dato' : valor(c.parsed.y)}`,
           },
         },
       },
@@ -88,5 +94,5 @@
 
   const suma = (serie) => serie.reduce((t, v) => t + (v || 0), 0);
 
-  window.EMATEL_GRAFICOS = { colores, MESES, numero, opciones, barras, linea, recortar, suma };
+  window.EMATEL_GRAFICOS = { colores, MESES, numero, pesos, opciones, barras, linea, recortar, suma };
 })();

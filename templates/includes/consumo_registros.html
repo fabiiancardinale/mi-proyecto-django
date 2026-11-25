@@ -33,7 +33,14 @@
       <tbody data-tabla="registros">
         {% for f in rows %}
           <tr data-valor="{{ f.year }}">
-            <td><span class="strong">{{ f.month_label }}</span> <span class="muted">{{ f.year }}</span></td>
+            <td>
+              <span class="strong">{{ f.month_label }}</span> <span class="muted">{{ f.year }}</span>
+              {% if f.boleta_numero or f.periodo_desde %}
+                <span class="fila-boleta">
+                  {% if f.boleta_numero %}Boleta {{ f.boleta_numero }}{% endif %}{% if f.boleta_numero and f.periodo_desde %} · {% endif %}{% if f.periodo_desde %}{{ f.periodo_desde|date:"d/m" }}{% if f.periodo_hasta %}–{{ f.periodo_hasta|date:"d/m" }}{% endif %}{% endif %}
+                </span>
+              {% endif %}
+            </td>
             <td class="num">{{ f.m3_water|floatformat:"2g"|default:"—" }}</td>
             <td class="num">{% include "includes/delta.html" with pct=f.pct_water %}</td>
             <td class="num">{{ f.m3_gas|floatformat:"2g"|default:"—" }}</td>

@@ -116,6 +116,9 @@ class ClienteApi {
 
   /// Registra o actualiza un mes. Solo se envían los campos con valor, así
   /// que completar el gas de un mes que ya tenía agua no borra el agua.
+  ///
+  /// [boleta] lleva los datos opcionales de la boleta con los nombres de la
+  /// API (boleta_numero, fecha_emision, periodo_desde, gas_bruto, dias...).
   Future<bool> registrarConsumo({
     required int anio,
     required String mes,
@@ -124,6 +127,7 @@ class ClienteApi {
     double? costo,
     int? dia,
     int? usuarioId,
+    Map<String, Object?> boleta = const {},
   }) async {
     final datos = await _post('/api/consumption/', {
       'year': anio,
@@ -133,9 +137,36 @@ class ClienteApi {
       'cost': ?costo,
       'day': ?dia,
       'user_id': ?usuarioId,
+      for (final MapEntry(:key, :value) in boleta.entries)
+        if (value != null && value != '') key: value,
     });
     return (datos as Map<String, dynamic>)['creado'] as bool;
   }
+
+  /// Sube un Excel. Sin [modo] devuelve la vista previa (no guarda nada);
+  /// con [modo] ('solo_nuevos' o 'reemplazar') lo guarda.
+  Future<Map<String, dynamic>> importarExcel({
+    required List<int> bytes,
+    required String nombre,
+    String? modo,
+    int? usuarioId,
+  }) async {
+    final datos = await _conToken((t) async {
+      final pedido = http.MultipartRequest('POST', _uri('/api/consumption/importar/'))
+        ..headers.addAll({'Authorization': 'Bearer $t', 'Accept': 'application/json'})
+        ..files.add(http.MultipartFile.fromBytes('archivo', bytes, filename: nombre))
+        ..fields.addAll({
+          if (modo != null) 'confirmar': '1',
+          'modo': ?modo,
+          if (usuarioId != null) 'user_id': '$usuarioId',
+        });
+      return http.Response.fromStream(await _http.send(pedido));
+    });
+    return datos as Map<String, dynamic>;
+  }
+
+  /// Plantilla vacía para llenar (pública, se abre en el navegador).
+  Uri get urlPlantilla => _uri('/panel/consumo/plantilla.xlsx');
 
   // ------------------------------------------------------------ Internos
 
@@ -210,6 +241,7 @@ class ClienteApi {
     var mensaje = 'Error del servidor (${r.statusCode}).';
     if (cuerpo is Map<String, dynamic>) {
       if (cuerpo['detail'] case final String d) mensaje = d;
+      if (cuerpo['error'] case final String e) mensaje = e;
       if (cuerpo['errores'] case final Map<String, dynamic> e) {
         e.forEach((campo, lista) => errores[campo] = (lista as List).map((x) => '$x').toList());
         mensaje = errores.values.expand((x) => x).join(' ');

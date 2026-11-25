@@ -7,9 +7,9 @@ import '../api/modelos.dart';
 import '../formato.dart';
 import '../tema.dart';
 
-enum Magnitud { agua, gas }
+enum Magnitud { agua, gas, costo }
 
-/// Barras mensuales de un año comparadas con otro, para agua o gas.
+/// Barras mensuales de un año comparadas con otro, para agua, gas o costo.
 class GraficoConsumo extends StatelessWidget {
   const GraficoConsumo({
     super.key,
@@ -26,11 +26,27 @@ class GraficoConsumo extends StatelessWidget {
   final int? anioComparado;
   final Serie? serieComparada;
 
-  List<double?> _valores(Serie s) => magnitud == Magnitud.agua ? s.agua : s.gas;
+  List<double?> _valores(Serie s) => switch (magnitud) {
+        Magnitud.agua => s.agua,
+        Magnitud.gas => s.gas,
+        Magnitud.costo => s.costo,
+      };
+
+  /// Etiqueta del eje: m³ tal cual; pesos abreviados ($15M, $800k).
+  String _eje(double v) {
+    if (magnitud != Magnitud.costo) return v.round().toString();
+    if (v >= 1e6) return '\$${(v / 1e6).toStringAsFixed(v % 1e6 == 0 ? 0 : 1)}M';
+    if (v >= 1e3) return '\$${(v / 1e3).round()}k';
+    return '\$${v.round()}';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final color = magnitud == Magnitud.agua ? Colores.agua : Colores.gas;
+    final color = switch (magnitud) {
+      Magnitud.agua => Colores.agua,
+      Magnitud.gas => Colores.gas,
+      Magnitud.costo => Colores.costo,
+    };
     final principal = _valores(serie);
     final comparada = serieComparada == null ? null : _valores(serieComparada!);
 
@@ -66,11 +82,11 @@ class GraficoConsumo extends StatelessWidget {
                 leftTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
-                    reservedSize: 36,
+                    reservedSize: magnitud == Magnitud.costo ? 42 : 36,
                     interval: paso,
                     getTitlesWidget: (valor, meta) => SideTitleWidget(
                       meta: meta,
-                      child: Text(valor.round().toString(), style: const TextStyle(fontSize: 10, color: Colores.textoSuave)),
+                      child: Text(_eje(valor), style: const TextStyle(fontSize: 10, color: Colores.textoSuave)),
                     ),
                   ),
                 ),
@@ -94,7 +110,7 @@ class GraficoConsumo extends StatelessWidget {
                     if (v == null) return null;
                     final a = indiceBarra == 0 ? anio : anioComparado;
                     return BarTooltipItem(
-                      '${mesesCortos[grupo.x]} $a\n${m3(v)} m³',
+                      '${mesesCortos[grupo.x]} $a\n${magnitud == Magnitud.costo ? pesos(v) : '${m3(v)} m³'}',
                       const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
                     );
                   },

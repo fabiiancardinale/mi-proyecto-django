@@ -1,5 +1,5 @@
 /* =====================================================================
-   EMATEL · gráficos de agua y gas con selector de dos años
+   EMATEL · gráficos de agua, gas y costo con selector de dos años
    (includes/consumo_grafico.html). Lo usan la ficha del cliente del
    admin y "Mi consumo". Requiere graficos.js y el bloque
    {{ series|json_script:"series-consumo" }}.
@@ -28,8 +28,12 @@
 
     const gAgua = new Chart(lienzo, { type: 'bar', data: { labels: G.MESES, datasets: [] }, options: G.opciones() });
     const gGas = new Chart(document.getElementById('graficoGas'), { type: 'line', data: { labels: G.MESES, datasets: [] }, options: G.opciones() });
+    const lienzoCosto = document.getElementById('graficoCosto');
+    const gCosto = lienzoCosto && new Chart(lienzoCosto, { type: 'bar', data: { labels: G.MESES, datasets: [] }, options: G.opciones('$') });
     const totalAgua = document.getElementById('totalAgua');
     const totalGas = document.getElementById('totalGas');
+    const totalCosto = document.getElementById('totalCosto');
+    const sinCosto = Array(12).fill(null);
 
     function actualizar() {
       const a = Number(selA.value), b = Number(selB.value);
@@ -46,6 +50,14 @@
 
       totalAgua.textContent = `${G.numero.format(G.suma(A.water))} m³ en ${a}`;
       totalGas.textContent = `${G.numero.format(G.suma(A.gas))} m³ en ${a}`;
+
+      if (gCosto) {
+        const cA = A.cost || sinCosto, cB = B.cost || sinCosto;
+        gCosto.data.datasets = [G.barras(`Costo ${a}`, cA, G.colores.cost, true)];
+        if (a !== b) gCosto.data.datasets.push(G.barras(`Costo ${b}`, cB, G.colores.cost, false));
+        gCosto.update();
+        totalCosto.textContent = `$${G.pesos.format(G.suma(cA))} en ${a}`;
+      }
     }
 
     selA.addEventListener('change', actualizar);

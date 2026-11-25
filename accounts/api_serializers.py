@@ -26,5 +26,10 @@ class MeSerializer(serializers.ModelSerializer):
 class GasConsumptionSerializer(serializers.ModelSerializer):
     class Meta:
         model = GasConsumption
-        fields = ("id", "user", "year", "month", "day", "m3_water", "m3_gas", "cost")
+        fields = (
+            "id", "user", "year", "month", "day", "m3_water", "m3_gas", "cost",
+            "boleta_numero", "fecha_emision", "periodo_desde", "periodo_hasta",
+            "gas_bruto", "descuento", "iva", "lectura_anterior", "lectura_actual",
+            "factor", "dias", "archivo_fuente",
+        )
         read_only_fields = fields

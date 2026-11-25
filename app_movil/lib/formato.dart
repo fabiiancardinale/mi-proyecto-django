@@ -17,6 +17,8 @@ String porcentaje(double? v) =>
 
 String fecha(DateTime? d) => d == null ? '—' : _fecha.format(d);
 
+String diaMes(DateTime? d) => d == null ? '' : DateFormat('dd/MM', 'es_CL').format(d);
+
 String fechaLarga(DateTime? d) => d == null ? '—' : _fechaLarga.format(d);
 
 const mesesCortos = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];

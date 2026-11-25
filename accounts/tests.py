@@ -697,7 +697,8 @@ class ApiAppMovilTest(TestCase):
                                                "m3_gas": 9, "cost": 999},
                          content_type="application/json", **auth)
         self.assertFalse(GasConsumption.objects.filter(user=self.otro).exists())
-        self.assertIsNone(GasConsumption.objects.get(user=self.cliente).cost)
+        # El user_id se ignora: el registro (con su costo) queda en su propia cuenta.
+        self.assertEqual(GasConsumption.objects.get(user=self.cliente).cost, Decimal("999"))
         self.assertEqual(self.client.get("/api/clientes/", **auth).status_code, 403)
 
     def test_admin_lista_clientes_y_registra_por_otro(self):
@@ -999,7 +1000,8 @@ class MiConsumoComoLaFichaTest(TestCase):
 
     def test_sin_opciones_de_administrador(self):
         r = self.client.get(self.url)
-        self.assertNotContains(r, 'name="cost"')       # el costo lo carga el admin
+        self.assertContains(r, 'name="cost"')          # el cliente también registra sus costos
+        self.assertNotContains(r, "data-user-id")      # solo carga Excel en su propia cuenta
         self.assertNotContains(r, "js-editar")
         self.assertNotContains(r, "usuarios/")         # nada de gestión de clientes
         self.assertNotContains(r, 'id="formEditar"')
@@ -1007,3 +1009,282 @@ class MiConsumoComoLaFichaTest(TestCase):
     def test_si_falla_vuelve_con_el_modal_abierto(self):
         r = self.client.post(self.url, {"year": "2025", "month_choice": "jul"})
         self.assertContains(r, 'id="modalConsumo" class="modal" aria-hidden="true" data-abierto')
+
+
+# ---------------------------------------------------------------------------
+# Datos de la boleta y carga de Excel
+# ---------------------------------------------------------------------------
+def _excel(filas, titulo_hoja="Hoja1", encima=()):
+    """Arma un .xlsx en memoria: filas de título opcionales y luego las filas dadas."""
+    import io
+
+    import openpyxl
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    libro = openpyxl.Workbook()
+    hoja = libro.active
+    hoja.title = titulo_hoja
+    for fila in (*encima, *filas):
+        hoja.append(list(fila))
+    salida = io.BytesIO()
+    libro.save(salida)
+    return SimpleUploadedFile(
+        "consumos.xlsx", salida.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+# Igual que la hoja "HISTORICO METROGAS" del Excel de Martín de Zamora.
+ENCABEZADO_METROGAS = (
+    "AÑO", "MES CONSUMO", "DESDE", "HASTA", "FECHA EMISIÓN", "N° BOLETA", "GAS (m³s)",
+    "TOTAL ($)", "GAS BRUTO ($)", "DESCUENTO ($)", "IVA INCLUIDO ($)", "LECTURA ANTERIOR",
+    "LECTURA ACTUAL", "FACTOR", "DÍAS INDICADOS", "COSTO $/m³s", "ARCHIVO FUENTE",
+)
+MAYO_2025 = (
+    2025, "Mayo", datetime.datetime(2025, 5, 17), datetime.datetime(2025, 6, 16),
+    datetime.datetime(2025, 6, 23), "58201029", 14515.13, 15777238, 19551880, 3774642,
+    2519055, 616024, 623070, 2.060053, 31, 1086.95, "METROGAS MAYO 2025.pdf",
+)
+JUNIO_2025 = (
+    2025, "Junio", datetime.datetime(2025, 6, 17), datetime.datetime(2025, 7, 15),
+    datetime.datetime(2025, 7, 22), "58689425", 12937.71, 14231365, 17427095, 3195730,
+    2272234, 623070, 629328, 2.067388, 29, 1099.99, "METROGAS JUNIO 2025.pdf",
+)
+
+
+class LecturaExcelTest(TestCase):
+    def test_formato_boletas_con_titulos_encima(self):
+        from . import importar_excel as ie
+
+        archivo = _excel(
+            [ENCABEZADO_METROGAS, MAYO_2025, JUNIO_2025, (None, "TOTAL", None, None, None, None, 27452.84)],
+            titulo_hoja="HISTORICO METROGAS",
+            encima=[("HISTÓRICO METROGAS | MARTÍN DE ZAMORA 5701",), ("Mes de consumo = mes de inicio",), ()],
+        )
+        lectura = ie.leer(archivo)
+        self.assertEqual(lectura.formato, "boletas")
+        self.assertEqual(lectura.errores, [])
+        self.assertEqual([(f.year, f.month) for f in lectura.filas], [(2025, "may"), (2025, "jun")])
+        mayo = lectura.filas[0].valores
+        self.assertEqual(mayo["m3_gas"], Decimal("14515.13"))
+        self.assertEqual(mayo["cost"], Decimal("15777238"))
+        self.assertEqual(mayo["boleta_numero"], "58201029")
+        self.assertEqual(mayo["periodo_desde"], datetime.date(2025, 5, 17))
+        self.assertEqual(mayo["fecha_emision"], datetime.date(2025, 6, 23))
+        self.assertEqual(mayo["factor"], Decimal("2.060053"))
+        self.assertEqual(mayo["dias"], 31)
+        self.assertNotIn("m3_water", mayo)          # el archivo no trae agua
+
+    def test_agua_caliente_se_registra_como_agua(self):
+        from . import importar_excel as ie
+
+        lectura = ie.leer(_excel([("AÑO", "MES", "AGUA CALIENTE (m³)", "GAS"), (2026, "ene", "35,5", 100)]))
+        self.assertEqual(lectura.filas[0].valores["m3_water"], Decimal("35.5"))
+
+    def test_formato_columnas_por_anio(self):
+        from . import importar_excel as ie
+
+        lectura = ie.leer(_excel([
+            ("MES", "GAS 2025 (m³s)", "GAS 2026 (m³s)", "AGUA CALIENTE 2025", "COSTO 2025 ($)", "DIF. GAS"),
+            ("Enero", None, 1873.54, None, None, 5),
+            ("Mayo", 14515.13, None, 12, "15.777.238", 5),
+            ("TOTAL", 14515.13, 1873.54, None, None, None),
+        ]))
+        self.assertEqual(lectura.formato, "por_anio")
+        filas = {(f.year, f.month): f.valores for f in lectura.filas}
+        self.assertEqual(set(filas), {(2026, "ene"), (2025, "may")})
+        self.assertEqual(filas[(2025, "may")]["cost"], Decimal("15777238"))
+        self.assertEqual(filas[(2025, "may")]["m3_water"], Decimal("12"))
+        self.assertIsNone(filas[(2026, "ene")]["m3_water"])
+
+    def test_errores_por_fila_y_meses_repetidos(self):
+        from . import importar_excel as ie
+
+        lectura = ie.leer(_excel([
+            ("AÑO", "MES", "GAS"),
+            (2025, "mayo", 10),
+            (2025, "Mayo", 11),
+            (2025, "Mayx", 12),
+            (2025, "jun", "abc"),
+            (None, "jul", 5),
+        ]))
+        self.assertEqual(len(lectura.filas), 1)
+        self.assertEqual(len(lectura.errores), 4)
+        self.assertIn("repetido", lectura.errores[0])
+
+    def test_archivo_no_valido(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from . import importar_excel as ie
+
+        with self.assertRaisesMessage(ie.ErrorImportacion, ".xlsx"):
+            ie.leer(SimpleUploadedFile("datos.csv", b"a,b"))
+        with self.assertRaisesMessage(ie.ErrorImportacion, "No se pudo abrir"):
+            ie.leer(SimpleUploadedFile("datos.xlsx", b"no es un zip"))
+        with self.assertRaisesMessage(ie.ErrorImportacion, "No encontramos"):
+            ie.leer(_excel([("hola", "mundo")]))
+
+    def test_la_plantilla_se_reconoce(self):
+        import io
+
+        from . import importar_excel as ie
+
+        with self.assertRaisesMessage(ie.ErrorImportacion, "ningún mes con datos"):
+            ie.leer(io.BytesIO(ie.plantilla()))
+
+
+class ImportarConsumoWebTest(TestCase):
+    def setUp(self):
+        self.cliente = User.objects.create_user("hotel", "h@e.cl", "x", role="user")
+        self.otro = User.objects.create_user("colegio", "c@e.cl", "x", role="user")
+        self.admin = User.objects.create_user("jefe", "j@e.cl", "x", role="admin")
+        self.url = reverse("importar_consumo")
+        # Mayo ya estaba cargado a mano, con agua.
+        services.registrar_consumo(user=self.cliente, year=2025, month="may", m3_water=40, m3_gas=1, cost=5)
+
+    def _archivo(self):
+        return _excel([ENCABEZADO_METROGAS, MAYO_2025, JUNIO_2025])
+
+    def test_vista_previa_no_guarda_y_cuenta_existentes(self):
+        self.client.force_login(self.cliente)
+        r = self.client.post(self.url, {"archivo": self._archivo()})
+        self.assertEqual(r.status_code, 200)
+        datos = r.json()
+        self.assertEqual((datos["total"], datos["nuevos"], datos["existentes"]), (2, 1, 1))
+        self.assertEqual([f["existe"] for f in datos["filas"]], [True, False])
+        self.assertEqual(GasConsumption.objects.filter(user=self.cliente).count(), 1)
+
+    def test_solo_nuevos_no_toca_los_meses_cargados(self):
+        self.client.force_login(self.cliente)
+        r = self.client.post(self.url, {"archivo": self._archivo(), "confirmar": "1", "modo": "solo_nuevos"})
+        self.assertEqual(r.json(), {"ok": True, "creados": 1, "actualizados": 0, "omitidos": 1})
+        mayo = GasConsumption.objects.get(user=self.cliente, year=2025, month="may")
+        self.assertEqual(mayo.m3_gas, Decimal("1"))
+        junio = GasConsumption.objects.get(user=self.cliente, year=2025, month="jun")
+        self.assertEqual(junio.boleta_numero, "58689425")
+        self.assertEqual(junio.cost, Decimal("14231365"))
+
+    def test_reemplazar_sobrescribe_pero_conserva_columnas_que_no_vienen(self):
+        self.client.force_login(self.cliente)
+        r = self.client.post(self.url, {"archivo": self._archivo(), "confirmar": "1", "modo": "reemplazar"})
+        self.assertEqual(r.json()["actualizados"], 1)
+        mayo = GasConsumption.objects.get(user=self.cliente, year=2025, month="may")
+        self.assertEqual(mayo.m3_gas, Decimal("14515.13"))
+        self.assertEqual(mayo.cost, Decimal("15777238"))
+        self.assertEqual(mayo.m3_water, Decimal("40"))   # el Excel no trae agua
+        # El resultado se avisa en la siguiente página.
+        r = self.client.get(reverse("user_dashboard"))
+        self.assertContains(r, "Excel cargado: 1 mes nuevo, 1 reemplazado.")
+
+    def test_confirmar_sin_modo_valido_falla(self):
+        self.client.force_login(self.cliente)
+        r = self.client.post(self.url, {"archivo": self._archivo(), "confirmar": "1", "modo": "x"})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("error", r.json())
+
+    def test_el_cliente_no_puede_cargar_en_otra_cuenta(self):
+        self.client.force_login(self.cliente)
+        self.client.post(self.url, {"archivo": self._archivo(), "confirmar": "1",
+                                    "modo": "solo_nuevos", "user_id": self.otro.pk})
+        self.assertFalse(GasConsumption.objects.filter(user=self.otro).exists())
+
+    def test_el_admin_carga_en_la_ficha_del_cliente(self):
+        self.client.force_login(self.admin)
+        r = self.client.post(self.url, {"archivo": self._archivo(), "confirmar": "1",
+                                        "modo": "solo_nuevos", "user_id": self.otro.pk})
+        self.assertEqual(r.json()["creados"], 2)
+        self.assertEqual(GasConsumption.objects.filter(user=self.otro).count(), 2)
+        ficha = self.client.get(reverse("usuario_detalle", args=[self.otro.pk]))
+        self.assertContains(ficha, f'data-user-id="{self.otro.pk}"')
+        self.assertContains(ficha, "Boleta 58201029")
+
+    def test_requiere_sesion_y_post(self):
+        self.assertEqual(self.client.post(self.url).status_code, 302)
+        self.client.force_login(self.cliente)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.assertEqual(self.client.post(self.url).status_code, 400)
+
+    def test_plantilla_descargable(self):
+        r = self.client.get(reverse("plantilla_consumo"))
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("attachment", r["Content-Disposition"])
+        self.assertTrue(r.content.startswith(b"PK"))
+
+
+class ImportarConsumoApiTest(TestCase):
+    def setUp(self):
+        self.cliente = User.objects.create_user("hotel", "h@e.cl", "clave-segura-1", role="user")
+        r = self.client.post("/api/auth/token/", {"username": "hotel", "password": "clave-segura-1"},
+                             content_type="application/json")
+        self.auth = {"HTTP_AUTHORIZATION": f"Bearer {r.json()['access']}"}
+
+    def test_previa_y_confirmacion(self):
+        archivo = _excel([ENCABEZADO_METROGAS, MAYO_2025])
+        r = self.client.post("/api/consumption/importar/", {"archivo": archivo}, **self.auth)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["nuevos"], 1)
+        self.assertFalse(GasConsumption.objects.exists())
+
+        archivo = _excel([ENCABEZADO_METROGAS, MAYO_2025])
+        r = self.client.post("/api/consumption/importar/",
+                             {"archivo": archivo, "confirmar": "1", "modo": "solo_nuevos"}, **self.auth)
+        self.assertEqual(r.json()["creados"], 1)
+        self.assertIn("Excel cargado", r.json()["mensaje"])
+        panel = self.client.get("/api/panel/", **self.auth).json()
+        self.assertEqual(panel["historial"][0]["boleta_numero"], "58201029")
+
+    def test_sin_archivo(self):
+        r = self.client.post("/api/consumption/importar/", {}, **self.auth)
+        self.assertEqual(r.status_code, 400)
+
+
+class DatosBoletaManualTest(TestCase):
+    def setUp(self):
+        self.cliente = User.objects.create_user("hotel", "h@e.cl", "x", role="user")
+        self.client.force_login(self.cliente)
+
+    def test_el_cliente_registra_costo_y_datos_de_la_boleta(self):
+        r = self.client.post(reverse("user_dashboard"), {
+            "year": "2026", "month_choice": "oct", "m3_gas": "120", "cost": "250000",
+            "boleta_numero": "66197181", "periodo_desde": "2026-10-16", "periodo_hasta": "2026-11-15",
+            "fecha_emision": "2026-11-20", "dias": "31", "factor": "2.02",
+        })
+        self.assertEqual(r.status_code, 302)
+        registro = GasConsumption.objects.get(user=self.cliente)
+        self.assertEqual(registro.cost, Decimal("250000"))
+        self.assertEqual(registro.boleta_numero, "66197181")
+        self.assertEqual(registro.periodo_hasta, datetime.date(2026, 11, 15))
+        self.assertEqual(registro.dias, 31)
+
+    def test_periodo_al_reves_es_error_y_abre_la_seccion(self):
+        r = self.client.post(reverse("user_dashboard"), {
+            "year": "2026", "month_choice": "oct", "m3_gas": "120",
+            "periodo_desde": "2026-10-16", "periodo_hasta": "2026-10-01",
+        })
+        self.assertContains(r, "no puede terminar antes")
+        self.assertContains(r, '<details class="mas-datos" open>')
+        self.assertFalse(GasConsumption.objects.exists())
+
+    def test_completar_no_borra_los_datos_de_la_boleta(self):
+        services.registrar_consumo(user=self.cliente, year=2026, month="oct", m3_gas=1, boleta_numero="123")
+        self.client.post(reverse("user_dashboard"), {"year": "2026", "month_choice": "oct", "m3_water": "9"})
+        registro = GasConsumption.objects.get(user=self.cliente)
+        self.assertEqual(registro.boleta_numero, "123")
+        self.assertEqual(registro.m3_water, Decimal("9"))
+
+    def test_api_acepta_datos_de_la_boleta(self):
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        token = str(RefreshToken.for_user(self.cliente).access_token)
+        r = self.client.post("/api/consumption/", {
+            "year": 2026, "month": "oct", "m3_gas": 120, "cost": 99, "boleta_numero": "77",
+            "fecha_emision": "2026-11-20",
+        }, content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {token}")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["registro"]["boleta_numero"], "77")
+        self.assertEqual(r.json()["registro"]["cost"], "99.00")
+
+    def test_costo_en_el_grafico(self):
+        services.registrar_consumo(user=self.cliente, year=2026, month="oct", m3_gas=1, cost=500)
+        series = services.series_por_anio(self.cliente)
+        self.assertEqual(series[2026]["cost"][9], 500.0)

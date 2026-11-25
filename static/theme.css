@@ -533,7 +533,7 @@ a.badge:hover { text-decoration: none; filter: brightness(.97); }
 .empty-state i { display: block; font-size: 22px; color: var(--fg-subtle); margin-bottom: 8px; }
 
 /* ----------------------------- 11. Modales --------------------------- */
-.modal { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; padding: 20px; }
+.modal { position: fixed; inset: 0; z-index: 50; display: none; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 20px; }
 .modal.is-open { display: grid; }
 .modal-backdrop { position: absolute; inset: 0; background: rgba(10, 17, 32, .55); backdrop-filter: blur(2px); }
 .modal-panel {
@@ -567,6 +567,8 @@ a.badge:hover { text-decoration: none; filter: brightness(.97); }
 .chart-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .chart-title h3 { display: flex; align-items: center; gap: 8px; }
 .chart-title .total { font-size: 12.5px; color: var(--fg-muted); }
+.chart-grid .span-all { grid-column: 1 / -1; }
+.chart-title i.cost { color: var(--cost); }
 .chart-box { position: relative; height: 260px; }
 .legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--fg-muted); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -674,3 +676,62 @@ i.gas { color: var(--gas); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------------------------------------------------------------------
+   Modal "Registrar consumo": Manual / Cargar Excel
+   --------------------------------------------------------------------- */
+.modal-panel.modal-md { width: min(680px, 100%, calc(100vw - 24px)); }
+.modal-panel.modal-md > * { min-width: 0; }
+.modal-modos { padding: 14px 22px 0; }
+.tabs.tabs-full { display: flex; width: 100%; }
+.tabs.tabs-full .tab { flex: 1; justify-content: center; }
+.modo-panel[hidden] { display: none !important; }
+.modo-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.modo-panel > .modal-body { min-height: 0; flex: 1 1 auto; }
+
+.mas-datos { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.mas-datos > summary { display: flex; align-items: center; gap: 8px; padding: 11px 14px; cursor: pointer; font-weight: 500; list-style: none; }
+.mas-datos > summary::-webkit-details-marker { display: none; }
+.mas-datos > summary .chev { margin-left: auto; font-size: 12px; color: var(--fg-muted); transition: transform .15s; }
+.mas-datos[open] > summary .chev { transform: rotate(180deg); }
+.mas-datos > .form-grid { padding: 4px 14px 16px; }
+
+.dropzone {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+  padding: 28px 16px; border: 2px dashed var(--line); border-radius: var(--r-lg, 14px);
+  background: var(--surface-2); cursor: pointer; transition: border-color .15s, background .15s;
+}
+.dropzone:hover, .dropzone.is-over { border-color: var(--primary-600); background: var(--info-soft); }
+.dropzone > i { font-size: 28px; color: var(--primary-600); }
+.dropzone input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.dropzone .muted { font-size: 12.5px; }
+[data-paso="elegir"] .help { margin-top: 12px; }
+[data-paso="elegir"] .help a { white-space: nowrap; font-weight: 500; }
+.importar-cargando { padding: 30px; text-align: center; color: var(--fg-muted); }
+.importar-archivo { display: flex; align-items: center; gap: 10px; }
+.importar-archivo > i { font-size: 22px; color: #1d7a45; }
+.importar-archivo strong { overflow-wrap: anywhere; }
+.importar-conteo { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.importar-pregunta { border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; margin: 12px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.importar-pregunta legend { padding: 0 6px; font-weight: 600; }
+.importar-pregunta .opcion { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.importar-pregunta .opcion input { margin-top: 3px; }
+.importar-pregunta .opcion > span { display: flex; flex-direction: column; }
+.importar-pregunta .opcion .muted { font-size: 12.5px; }
+[data-paso="previa"] > .alert { margin-top: 12px; }
+[data-paso="previa"] .alert ul { margin: 4px 0 0 18px; padding: 0; }
+.importar-tabla { margin-top: 12px; max-height: 300px; overflow-y: auto; border: 1px solid var(--line-soft); border-radius: var(--r-md); }
+.importar-tabla thead th { position: sticky; top: 0; z-index: 1; }
+.importar-tabla tr.is-omitida td { opacity: .45; }
+
+@media (max-width: 640px) {
+  .modal-modos { padding: 12px 16px 0; }
+  .mas-datos > .form-grid.cols-2 { grid-template-columns: 1fr; }
+}
+.fila-boleta { display: block; font-size: 11.5px; color: var(--fg-subtle); margin-top: 2px; }
+/* El atributo hidden siempre gana, aunque la clase defina display. */
+[hidden] { display: none !important; }
+.importar-tabla th, .importar-tabla td { white-space: nowrap; }
+.importar-tabla td.strong { font-weight: 600; }
+.importar-tabla td.strong .badge { margin-left: 6px; font-weight: 500; }
+.importar-tabla tr.is-omitida td.strong .badge { opacity: 1; }

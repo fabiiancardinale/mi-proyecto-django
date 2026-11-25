@@ -12,3 +12,6 @@ reportlab>=4.1.0
 
 # Utilidades
 python-dotenv>=1.0.1
+
+# Carga de consumos desde Excel (accounts.importar_excel)
+openpyxl>=3.1.2

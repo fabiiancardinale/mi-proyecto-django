@@ -151,6 +151,33 @@ class GasConsumption(models.Model):
         "Costo", max_digits=12, decimal_places=2, null=True, blank=True
     )
 
+    # Datos de la boleta del proveedor (todos opcionales). El "mes" es el
+    # mes de inicio del periodo facturado; desde/hasta guardan el periodo real.
+    boleta_numero = models.CharField("N° boleta", max_length=40, blank=True)
+    periodo_desde = models.DateField("Periodo desde", null=True, blank=True)
+    periodo_hasta = models.DateField("Periodo hasta", null=True, blank=True)
+    fecha_emision = models.DateField("Fecha de emisión", null=True, blank=True)
+    gas_bruto = models.DecimalField(
+        "Gas bruto ($)", max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    descuento = models.DecimalField(
+        "Descuento ($)", max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    iva = models.DecimalField(
+        "IVA incluido ($)", max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    lectura_anterior = models.DecimalField(
+        "Lectura anterior", max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    lectura_actual = models.DecimalField(
+        "Lectura actual", max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    factor = models.DecimalField(
+        "Factor de corrección", max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    dias = models.PositiveSmallIntegerField("Días facturados", null=True, blank=True)
+    archivo_fuente = models.CharField("Archivo de la boleta", max_length=200, blank=True)
+
     class Meta:
         verbose_name = "Consumo"
         verbose_name_plural = "Consumos"
@@ -170,6 +197,13 @@ class GasConsumption(models.Model):
     @property
     def month_label(self) -> str:
         return months.etiqueta(self.month, defecto=self.month or "—")
+
+    @property
+    def costo_m3(self):
+        """Precio pagado por m³ de gas, si hay costo y gas."""
+        if self.cost is None or not self.m3_gas:
+            return None
+        return self.cost / self.m3_gas
 
     def __str__(self) -> str:
         dia = f"-{self.day:02d}" if self.day else ""

@@ -47,23 +47,69 @@ def _a_decimal(valor) -> Decimal:
         return Decimal("0")
 
 
+# Campos de un mes que se pueden registrar, con su tipo.
+CAMPOS_CONSUMO: dict[str, str] = {
+    "day": "entero",
+    "m3_water": "decimal",
+    "m3_gas": "decimal",
+    "cost": "decimal",
+    "boleta_numero": "texto",
+    "fecha_emision": "fecha",
+    "periodo_desde": "fecha",
+    "periodo_hasta": "fecha",
+    "gas_bruto": "decimal",
+    "descuento": "decimal",
+    "iva": "decimal",
+    "lectura_anterior": "decimal",
+    "lectura_actual": "decimal",
+    "factor": "decimal",
+    "dias": "entero",
+    "archivo_fuente": "texto",
+}
+
+
+def _a_fecha(valor) -> datetime.date | None:
+    if isinstance(valor, datetime.datetime):
+        return valor.date()
+    if isinstance(valor, datetime.date):
+        return valor
+    try:
+        return datetime.date.fromisoformat(str(valor).strip()[:10])
+    except ValueError:
+        return None
+
+
+def _convertir(tipo: str, valor):
+    if tipo == "decimal":
+        return _a_decimal(valor)
+    if tipo == "entero":
+        return int(valor)
+    if tipo == "fecha":
+        return _a_fecha(valor)
+    return str(valor).strip()
+
+
 def registrar_consumo(
     *,
     user,
     year: int,
     month,
-    m3_water=None,
-    m3_gas=None,
-    cost=None,
-    day=None,
+    reemplazar: bool = False,
+    **campos,
 ) -> tuple[GasConsumption, bool]:
     """Crea o actualiza el consumo de un mes.
 
-    Devuelve ``(registro, fue_creado)``.
+    Devuelve ``(registro, fue_creado)``. ``campos`` son los de
+    :data:`CAMPOS_CONSUMO` (agua, gas, costo, día y datos de la boleta).
 
-    Solo se escriben los campos que vienen con valor: si el mes ya existe y
-    llega únicamente el gas, el agua y el costo guardados se conservan. Un
-    ``0`` explícito sí se guarda; un campo vacío o ``None`` no toca nada.
+    Por defecto solo se escriben los campos que vienen con valor: si el mes ya
+    existe y llega únicamente el gas, el agua y el costo guardados se
+    conservan. Un ``0`` explícito sí se guarda; un campo vacío o ``None`` no
+    toca nada.
+
+    Con ``reemplazar=True`` (carga de Excel en modo reemplazo) cada campo
+    recibido se escribe tal cual, aunque venga vacío. Los campos que no se
+    reciben se conservan.
 
     El mes se normaliza siempre a su abreviatura canonica, asi que da igual si
     llega como "Mayo", "may-24" o 5.
@@ -71,16 +117,22 @@ def registrar_consumo(
     Lanza :class:`MesInvalido` si el mes no se reconoce; antes el codigo
     asumia enero en silencio, lo que ensuciaba los datos sin avisar.
     """
+    desconocidos = set(campos) - set(CAMPOS_CONSUMO)
+    if desconocidos:
+        raise TypeError(f"Campos desconocidos: {', '.join(sorted(desconocidos))}")
+
     abreviatura = months.abreviar(month)
     if abreviatura is None:
         raise MesInvalido(f"No se reconoce el mes {month!r}.")
 
     valores = {}
-    for campo, valor in (("m3_water", m3_water), ("m3_gas", m3_gas), ("cost", cost)):
-        if not _vacio(valor):
-            valores[campo] = _a_decimal(valor)
-    if not _vacio(day):
-        valores["day"] = int(day)
+    for campo, valor in campos.items():
+        tipo = CAMPOS_CONSUMO[campo]
+        if _vacio(valor):
+            if reemplazar:
+                valores[campo] = "" if tipo == "texto" else None
+            continue
+        valores[campo] = _convertir(tipo, valor)
 
     # update_or_create bloquea la fila (select_for_update) y la restriccion
     # de unicidad evita duplicados con envios simultaneos.
@@ -178,15 +230,18 @@ def series_por_anio(user) -> dict[int, dict[str, list[float | None]]]:
     """
     series: dict[int, dict[str, list[float | None]]] = {}
     filas = GasConsumption.objects.filter(user=user).values_list(
-        "year", "month", "m3_water", "m3_gas"
+        "year", "month", "m3_water", "m3_gas", "cost"
     )
-    for anio, mes, agua, gas in filas:
+    for anio, mes, agua, gas, costo in filas:
         posicion = months.a_posicion(mes)
         if posicion is None:
             continue
-        serie = series.setdefault(anio, {"water": [None] * 12, "gas": [None] * 12})
+        serie = series.setdefault(
+            anio, {"water": [None] * 12, "gas": [None] * 12, "cost": [None] * 12}
+        )
         serie["water"][posicion] = float(agua) if agua is not None else None
         serie["gas"][posicion] = float(gas) if gas is not None else None
+        serie["cost"][posicion] = float(costo) if costo is not None else None
     return dict(sorted(series.items(), reverse=True))
 
 
@@ -206,6 +261,9 @@ class FilaHistorial:
     pct_water: float | None = None
     diff_gas: Decimal | None = None
     pct_gas: float | None = None
+    boleta_numero: str = ""
+    periodo_desde: datetime.date | None = None
+    periodo_hasta: datetime.date | None = None
 
 
 def _variacion(actual, anterior) -> tuple[Decimal | None, float | None]:
@@ -251,6 +309,9 @@ def historial(user) -> list[FilaHistorial]:
             m3_water=registro.m3_water,
             m3_gas=registro.m3_gas,
             cost=registro.cost,
+            boleta_numero=registro.boleta_numero,
+            periodo_desde=registro.periodo_desde,
+            periodo_hasta=registro.periodo_hasta,
             diff_water=diff_agua, pct_water=pct_agua,
             diff_gas=diff_gas, pct_gas=pct_gas,
         ))

@@ -1,5 +1,5 @@
 {% comment %}
-  Gráficos de agua y gas con selector de dos años. Requiere
+  Gráficos de agua, gas y costo con selector de dos años. Requiere
   {{ series|json_script:"series-consumo" }} (services.series_por_anio) y js/graficos_anios.js.
 {% endcomment %}
 <section class="card">
@@ -31,6 +31,10 @@
         <div>
           <div class="chart-title"><h3><i class="fas fa-fire-flame-simple gas"></i> Gas (m³)</h3><span class="total" id="totalGas"></span></div>
           <div class="chart-box"><canvas id="graficoGas" aria-label="Gráfico de consumo de gas"></canvas></div>
+        </div>
+        <div class="span-all">
+          <div class="chart-title"><h3><i class="fas fa-sack-dollar cost"></i> Costo (CLP)</h3><span class="total" id="totalCosto"></span></div>
+          <div class="chart-box"><canvas id="graficoCosto" aria-label="Gráfico de costo mensual"></canvas></div>
         </div>
       </div>
     {% else %}

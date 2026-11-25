@@ -26,7 +26,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import months, reports, services
+from . import importar_excel, months, reports, services
 from .forms import (
     AdminCreateUserForm,
     AdminEditUserForm,
@@ -219,10 +219,7 @@ def usuario_detalle(request: HttpRequest, pk: int) -> HttpResponse:
                     user=cliente,
                     year=limpio["year"],
                     month=limpio.get("month_choice"),
-                    day=limpio.get("day"),
-                    m3_water=limpio.get("m3_water"),
-                    m3_gas=limpio.get("m3_gas"),
-                    cost=limpio.get("cost"),
+                    **form.campos_consumo(),
                 )
             except services.MesInvalido as exc:
                 messages.error(request, str(exc))
@@ -317,9 +314,7 @@ def user_dashboard(request: HttpRequest) -> HttpResponse:
                     user=usuario,
                     year=datos["year"],
                     month=datos.get("month_choice"),
-                    day=datos.get("day"),
-                    m3_water=datos.get("m3_water"),
-                    m3_gas=datos.get("m3_gas"),
+                    **form.campos_consumo(),
                 )
             except services.MesInvalido as exc:
                 messages.error(request, str(exc))
@@ -347,6 +342,42 @@ def user_dashboard(request: HttpRequest) -> HttpResponse:
         "abrir_registro": request.method == "POST",
     })
 
+
+@user_required
+@require_POST
+def importar_consumo(request: HttpRequest) -> JsonResponse:
+    """Carga de Excel desde el modal "Registrar consumo".
+
+    Sin ``confirmar`` devuelve la vista previa; con ``confirmar=1`` guarda
+    según ``modo`` (``solo_nuevos`` o ``reemplazar``). El cliente carga su
+    propio consumo; el admin indica el cliente con ``user_id``.
+    """
+    usuario = request.user
+    pk = _entero_o_none(request.POST.get("user_id"))
+    if pk and request.user.is_admin():
+        usuario = get_object_or_404(User, pk=pk)
+
+    confirmar = request.POST.get("confirmar") == "1"
+    datos, estado = importar_excel.procesar(
+        usuario,
+        request.FILES.get("archivo"),
+        confirmar=confirmar,
+        modo=request.POST.get("modo"),
+    )
+    if confirmar and estado == 200:
+        messages.success(request, importar_excel.mensaje_resultado(datos))
+    return JsonResponse(datos, status=estado)
+
+
+def plantilla_consumo(request: HttpRequest) -> HttpResponse:
+    """Plantilla vacía para cargar consumos. No tiene datos, así que es pública
+    (la app la abre en el navegador sin sesión)."""
+    respuesta = HttpResponse(
+        importar_excel.plantilla(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    respuesta["Content-Disposition"] = 'attachment; filename="plantilla_consumos_ematel.xlsx"'
+    return respuesta
 
 # =============================================================================
 # Gestion de usuarios

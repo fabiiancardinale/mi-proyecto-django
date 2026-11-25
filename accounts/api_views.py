@@ -6,6 +6,7 @@ Rutas (prefijo /api/):
   me/              GET   cuenta y perfil del usuario autenticado
   panel/           GET   todo lo que muestra el panel en una sola llamada
   consumption/     GET   registros; POST registra o actualiza un mes
+  consumption/importar/  POST  Excel: vista previa o, con confirmar=1, guarda
   admin/..., clientes/...  administración (ver api_admin.py)
   c_series/        GET   serie mensual de un año
 
@@ -23,10 +24,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import months, services
+from . import importar_excel, months, services
 from .api_admin import es_admin
 from .api_serializers import GasConsumptionSerializer, MeSerializer
-from .forms import AdminGasConsumptionForm, GasConsumptionForm
+from .forms import CAMPOS_BOLETA, AdminGasConsumptionForm, GasConsumptionForm
 from .models import GasConsumption, User
 
 
@@ -104,8 +105,11 @@ def my_consumption(request):
 
         {"year": 2026, "month": "nov", "m3_water": 35.2, "m3_gas": 120}
 
-    Solo se modifican los campos enviados con valor. ``cost`` y ``user_id``
-    solo los acepta un administrador.
+    Solo se modifican los campos enviados con valor. También acepta ``cost``,
+    ``day`` y los datos de la boleta (``boleta_numero``, ``fecha_emision``,
+    ``periodo_desde``, ``periodo_hasta``, ``gas_bruto``, ``descuento``, ``iva``,
+    ``lectura_anterior``, ``lectura_actual``, ``factor``, ``dias``,
+    ``archivo_fuente``). ``user_id`` solo lo acepta un administrador.
     """
     if request.method == "POST":
         return _registrar(request)
@@ -131,11 +135,12 @@ def _registrar(request):
         "year": datos.get("year"),
         "month_choice": months.abreviar(datos.get("month")) or "",
         "day": datos.get("day"),
-        "m3_water": _decimal_texto(datos.get("m3_water")),
-        "m3_gas": _decimal_texto(datos.get("m3_gas")),
     }
+    for campo in ("m3_water", "m3_gas", "cost", *CAMPOS_BOLETA):
+        valor = datos.get(campo)
+        entrada[campo] = _decimal_texto(valor) if campo not in ("boleta_numero", "archivo_fuente") else valor
     if admin:
-        entrada.update(user=usuario.pk, cost=_decimal_texto(datos.get("cost")))
+        entrada["user"] = usuario.pk
         formulario = AdminGasConsumptionForm(entrada)
     else:
         formulario = GasConsumptionForm(entrada)
@@ -151,10 +156,7 @@ def _registrar(request):
         user=usuario,
         year=limpio["year"],
         month=limpio["month_choice"],
-        day=limpio.get("day"),
-        m3_water=limpio.get("m3_water"),
-        m3_gas=limpio.get("m3_gas"),
-        cost=limpio.get("cost") if admin else None,
+        **formulario.campos_consumo(),
     )
     return Response(
         {"creado": creado, "registro": GasConsumptionSerializer(registro).data},
@@ -209,7 +211,31 @@ def panel(request):
                 "cost": _num(f.cost),
                 "pct_water": f.pct_water,
                 "pct_gas": f.pct_gas,
+                "boleta_numero": f.boleta_numero,
+                "periodo_desde": f.periodo_desde,
+                "periodo_hasta": f.periodo_hasta,
             }
             for f in historial
         ],
     })
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def importar_consumo(request):
+    """Carga de un Excel (multipart, campo ``archivo``).
+
+    Sin ``confirmar`` devuelve la vista previa sin guardar. Con
+    ``confirmar=1`` guarda según ``modo``: ``solo_nuevos`` (deja como están
+    los meses ya cargados) o ``reemplazar``. Un admin puede pasar ``user_id``.
+    """
+    usuario = _usuario_objetivo(request, request.data.get("user_id"))
+    datos, estado = importar_excel.procesar(
+        usuario,
+        request.FILES.get("archivo"),
+        confirmar=str(request.data.get("confirmar", "")) in ("1", "true"),
+        modo=request.data.get("modo"),
+    )
+    if estado == 200 and datos.get("ok"):
+        datos["mensaje"] = importar_excel.mensaje_resultado(datos)
+    return Response(datos, status=estado)

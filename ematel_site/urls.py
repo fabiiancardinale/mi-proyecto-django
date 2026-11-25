@@ -28,6 +28,8 @@ urlpatterns = [
     path("panel/admin/chart-data/", views.admin_chart_data, name="admin_chart_data"),
     path("panel/admin/consumption/add/", views.admin_add_consumption, name="admin_add_consumption"),
     path("panel/usuario/", views.user_dashboard, name="user_dashboard"),
+    path("panel/consumo/importar/", views.importar_consumo, name="importar_consumo"),
+    path("panel/consumo/plantilla.xlsx", views.plantilla_consumo, name="plantilla_consumo"),
 
     # Gestión de usuarios
     path("usuarios/", views.lista_usuarios, name="usuarios_lista"),

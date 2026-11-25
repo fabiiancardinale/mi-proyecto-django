@@ -107,6 +107,64 @@ void main() {
     );
   });
 
+  test('registrar envía los datos de la boleta que tienen valor', () async {
+    Map<String, dynamic>? enviado;
+    final api = ClienteApi(cliente: MockClient((r) async {
+      if (r.url.path == '/api/auth/token/') return _json({'access': 'a', 'refresh': 'r'});
+      enviado = jsonDecode(r.body) as Map<String, dynamic>;
+      return _json({'creado': true, 'registro': {}});
+    }));
+    await api.iniciarSesion('hotel', 'x', servidor: 'http://s');
+
+    await api.registrarConsumo(
+      anio: 2026,
+      mes: 'oct',
+      costo: 6445906,
+      boleta: {'boleta_numero': '66197181', 'fecha_emision': '2026-10-21', 'factor': null, 'archivo_fuente': ''},
+    );
+    expect(enviado, {
+      'year': 2026,
+      'month': 'oct',
+      'cost': 6445906,
+      'boleta_numero': '66197181',
+      'fecha_emision': '2026-10-21',
+    });
+  });
+
+  test('importar Excel: vista previa sin modo y confirmación con modo', () async {
+    final pedidos = <String>[];
+    final api = ClienteApi(cliente: MockClient((r) async {
+      if (r.url.path == '/api/auth/token/') return _json({'access': 'a', 'refresh': 'r'});
+      expect(r.url.path, '/api/consumption/importar/');
+      expect(r.headers['content-type'], startsWith('multipart/form-data'));
+      final cuerpo = latin1.decode(r.bodyBytes);
+      expect(cuerpo, contains('filename="consumos.xlsx"'));
+      final confirmar = cuerpo.contains('name="confirmar"');
+      pedidos.add(confirmar ? 'confirmar ${cuerpo.contains('reemplazar') ? 'reemplazar' : '?'}' : 'previa');
+      if (!confirmar) return _json({'total': 2, 'nuevos': 1, 'existentes': 1, 'filas': [], 'errores': []});
+      return _json({'ok': true, 'creados': 1, 'actualizados': 1, 'omitidos': 0, 'mensaje': 'Excel cargado'});
+    }));
+    await api.iniciarSesion('hotel', 'x', servidor: 'http://s');
+
+    final previa = await api.importarExcel(bytes: [80, 75, 3, 4], nombre: 'consumos.xlsx');
+    expect(previa['existentes'], 1);
+    final r = await api.importarExcel(bytes: [80, 75, 3, 4], nombre: 'consumos.xlsx', modo: 'reemplazar');
+    expect(r['mensaje'], 'Excel cargado');
+    expect(pedidos, ['previa', 'confirmar reemplazar']);
+  });
+
+  test('importar Excel muestra el error del servidor', () async {
+    final api = ClienteApi(cliente: MockClient((r) async {
+      if (r.url.path == '/api/auth/token/') return _json({'access': 'a', 'refresh': 'r'});
+      return _json({'error': 'No se pudo abrir el archivo.'}, 400);
+    }));
+    await api.iniciarSesion('hotel', 'x', servidor: 'http://s');
+    await expectLater(
+      api.importarExcel(bytes: [1], nombre: 'x.xlsx'),
+      throwsA(isA<ErrorApi>().having((e) => e.mensaje, 'mensaje', 'No se pudo abrir el archivo.')),
+    );
+  });
+
   test('administración: editar usa PATCH y eliminar acepta respuesta vacía', () async {
     final vistas = <String>[];
     final api = ClienteApi(cliente: MockClient((r) async {

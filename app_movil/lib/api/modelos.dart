@@ -94,14 +94,16 @@ class Resumen {
 
 /// Doce posiciones (enero a diciembre). null = mes sin registro.
 class Serie {
-  Serie(this.agua, this.gas);
+  Serie(this.agua, this.gas, [List<double?>? costo]) : costo = costo ?? List.filled(12, null);
 
   final List<double?> agua;
   final List<double?> gas;
+  final List<double?> costo;
 
   factory Serie.desdeJson(Map<String, dynamic> j) => Serie(
         (j['water'] as List).map(_d).toList(),
         (j['gas'] as List).map(_d).toList(),
+        (j['cost'] as List?)?.map(_d).toList(),
       );
 }
 
@@ -115,6 +117,9 @@ class FilaHistorial {
     this.costo,
     this.pctAgua,
     this.pctGas,
+    this.boleta = '',
+    this.desde,
+    this.hasta,
   });
 
   final int anio;
@@ -125,6 +130,9 @@ class FilaHistorial {
   final double? costo;
   final double? pctAgua;
   final double? pctGas;
+  final String boleta;
+  final DateTime? desde;
+  final DateTime? hasta;
 
   factory FilaHistorial.desdeJson(Map<String, dynamic> j) => FilaHistorial(
         anio: j['year'] as int,
@@ -135,6 +143,9 @@ class FilaHistorial {
         costo: _d(j['cost']),
         pctAgua: _d(j['pct_water']),
         pctGas: _d(j['pct_gas']),
+        boleta: (j['boleta_numero'] as String?) ?? '',
+        desde: _f(j['periodo_desde']),
+        hasta: _f(j['periodo_hasta']),
       );
 }
 

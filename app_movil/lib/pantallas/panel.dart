@@ -76,16 +76,11 @@ class _PantallaPanelState extends State<PantallaPanel> {
   }
 
   Future<void> _registrar() async {
-    final guardado = await mostrarRegistro(
-      context,
-      api: widget.api,
-      usuarioId: widget.usuarioId,
-      conCosto: widget.esAdmin,
-    );
-    if (guardado == true) {
+    final mensaje = await mostrarRegistro(context, api: widget.api, usuarioId: widget.usuarioId);
+    if (mensaje != null) {
       await _cargar();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Consumo guardado')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
       }
     }
   }
@@ -319,6 +314,7 @@ class _PantallaPanelState extends State<PantallaPanel> {
                         label: Text('Gas'),
                         icon: Icon(Icons.local_fire_department_outlined),
                       ),
+                      ButtonSegment(value: Magnitud.costo, label: Text('Costo'), icon: Icon(Icons.payments_outlined)),
                     ],
                     selected: {_magnitud},
                     onSelectionChanged: (s) => setState(() => _magnitud = s.first),
@@ -499,6 +495,18 @@ class _FilaMes extends StatelessWidget {
               Text(pesos(f.costo), style: t.bodyMedium?.copyWith(color: Colores.textoSuave)),
             ],
           ),
+          if (f.boleta.isNotEmpty || f.desde != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                [
+                  if (f.boleta.isNotEmpty) 'Boleta ${f.boleta}',
+                  if (f.desde != null)
+                    '${diaMes(f.desde)}${f.hasta == null ? '' : '–${diaMes(f.hasta)}'}',
+                ].join(' · '),
+                style: t.bodySmall?.copyWith(color: Colores.textoSuave, fontSize: 11.5),
+              ),
+            ),
           const SizedBox(height: 6),
           Row(
             children: [

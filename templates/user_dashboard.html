@@ -148,7 +148,7 @@
   </div>
 </section>
 
-{% include "includes/modal_consumo.html" with form=form titulo="Registrar mi consumo" abierto=abrir_registro con_costo=False %}
+{% include "includes/modal_consumo.html" with form=form titulo="Registrar mi consumo" abierto=abrir_registro %}
 
 {{ series|json_script:"series-consumo" }}
 {% endblock %}
@@ -158,4 +158,5 @@
 <script src="{% static 'js/graficos.js' %}"></script>
 <script src="{% static 'js/graficos_anios.js' %}"></script>
 <script src="{% static 'js/usuario.js' %}"></script>
+<script src="{% static 'js/importar_excel.js' %}"></script>
 {% endblock %}

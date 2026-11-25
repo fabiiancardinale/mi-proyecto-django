@@ -201,20 +201,52 @@ class PreferenciasReporteForm(forms.ModelForm):
 # =============================================================================
 # Consumo
 # =============================================================================
+# Datos de la boleta del proveedor: opcionales, van en una sección plegable.
+CAMPOS_BOLETA = (
+    "boleta_numero", "fecha_emision", "periodo_desde", "periodo_hasta",
+    "gas_bruto", "descuento", "iva",
+    "lectura_anterior", "lectura_actual", "factor", "dias", "archivo_fuente",
+)
+
+
 class GasConsumptionForm(forms.ModelForm):
-    """Alta de consumo por parte del propio usuario."""
+    """Alta de consumo por parte del propio usuario.
+
+    El cliente también registra el costo: las boletas son suyas y la
+    comparativa de gastos es parte de lo que necesita ver.
+    """
 
     month_choice = forms.ChoiceField(choices=months.CHOICES, label="Mes")
     day = forms.IntegerField(label="Día", min_value=1, max_value=31, required=False)
 
     class Meta:
         model = GasConsumption
-        fields = ["year", "month_choice", "day", "m3_water", "m3_gas"]
-        labels = {"m3_water": "M³ agua", "m3_gas": "M³ gas"}
+        fields = ["year", "month_choice", "day", "m3_water", "m3_gas", "cost", *CAMPOS_BOLETA]
+        labels = {
+            "m3_water": "M³ agua",
+            "m3_gas": "M³ gas",
+            "cost": "Costo total (CLP)",
+            "dias": "Días facturados",
+        }
+        _fecha = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+        _pesos = {"step": "1", "min": "0"}
         widgets = {
             "year": forms.NumberInput(attrs={"min": 2000, "max": 2100}),
             "m3_water": forms.NumberInput(attrs={"step": "0.01", "min": "0"}),
             "m3_gas": forms.NumberInput(attrs={"step": "0.01", "min": "0"}),
+            "cost": forms.NumberInput(attrs=_pesos),
+            "boleta_numero": forms.TextInput(attrs={"inputmode": "numeric"}),
+            "fecha_emision": _fecha,
+            "periodo_desde": _fecha,
+            "periodo_hasta": _fecha,
+            "gas_bruto": forms.NumberInput(attrs=_pesos),
+            "descuento": forms.NumberInput(attrs=_pesos),
+            "iva": forms.NumberInput(attrs=_pesos),
+            "lectura_anterior": forms.NumberInput(attrs={"step": "any", "min": "0"}),
+            "lectura_actual": forms.NumberInput(attrs={"step": "any", "min": "0"}),
+            "factor": forms.NumberInput(attrs={"step": "any", "min": "0"}),
+            "dias": forms.NumberInput(attrs={"step": "1", "min": "1", "max": "62"}),
+            "archivo_fuente": forms.TextInput(attrs={"placeholder": "METROGAS MAYO 2025.pdf"}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -225,6 +257,13 @@ class GasConsumptionForm(forms.ModelForm):
         self.fields["month_choice"].initial = months.CHOICES[hoy.month - 1][0]
         _aplicar_clase(self)
 
+    def campos_boleta(self):
+        return [self[nombre] for nombre in CAMPOS_BOLETA]
+
+    @property
+    def errores_en_boleta(self) -> bool:
+        return any(nombre in self.errors for nombre in CAMPOS_BOLETA)
+
     def clean_year(self) -> int:
         anio = self.cleaned_data["year"]
         if not 2000 <= anio <= 2100:
@@ -233,16 +272,23 @@ class GasConsumptionForm(forms.ModelForm):
 
     def clean(self):
         datos = super().clean()
-        agua, gas = datos.get("m3_water"), datos.get("m3_gas")
-        if agua in (None, "") and gas in (None, ""):
+        if all(datos.get(c) in (None, "") for c in ("m3_water", "m3_gas", "cost")):
             raise forms.ValidationError(
-                "Ingresa al menos el consumo de agua o el de gas."
+                "Ingresa al menos el consumo de agua, el de gas o el costo."
             )
+        desde, hasta = datos.get("periodo_desde"), datos.get("periodo_hasta")
+        if desde and hasta and hasta < desde:
+            self.add_error("periodo_hasta", "El periodo no puede terminar antes de empezar.")
         return datos
+
+    def campos_consumo(self) -> dict:
+        """Lo que se pasa a services.registrar_consumo (sin usuario, año ni mes)."""
+        limpio = self.cleaned_data
+        return {c: limpio.get(c) for c in ("day", "m3_water", "m3_gas", "cost", *CAMPOS_BOLETA)}
 
 
 class AdminGasConsumptionForm(GasConsumptionForm):
-    """Igual que el anterior, pero el admin elige el usuario y el costo."""
+    """Igual que el anterior, pero el admin elige el usuario."""
 
     user = forms.ModelChoiceField(
         queryset=User.objects.order_by("username"),
@@ -251,12 +297,7 @@ class AdminGasConsumptionForm(GasConsumptionForm):
     )
 
     class Meta(GasConsumptionForm.Meta):
-        fields = ["user"] + GasConsumptionForm.Meta.fields + ["cost"]
-        widgets = {
-            **GasConsumptionForm.Meta.widgets,
-            "cost": forms.NumberInput(attrs={"step": "1", "min": "0"}),
-        }
-        labels = {**GasConsumptionForm.Meta.labels, "cost": "Costo (CLP)"}
+        fields = ["user"] + GasConsumptionForm.Meta.fields
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
