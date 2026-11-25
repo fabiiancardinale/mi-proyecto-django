@@ -100,6 +100,7 @@ class ProfileForm(_BaseProfileForm):
         model = Profile
         fields = (
             "location", "external_id", "manager_name", "phone", "address", "link",
+            "fecha_puesta_marcha",
             "last_maintenance", "next_maintenance", "maintenance_interval_months",
         )
         labels = {
@@ -109,6 +110,7 @@ class ProfileForm(_BaseProfileForm):
             "phone": "Teléfono",
             "address": "Dirección",
             "link": "Link del equipo (Wecon)",
+            "fecha_puesta_marcha": "Puesta en marcha de la caldera",
             "last_maintenance": "Última mantención",
             "next_maintenance": "Próxima mantención",
             "maintenance_interval_months": "Intervalo (meses)",
@@ -120,6 +122,7 @@ class ProfileForm(_BaseProfileForm):
                 "placeholder": "https://servidor-wecon/...",
                 "spellcheck": "false",
             }),
+            "fecha_puesta_marcha": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "last_maintenance": forms.DateInput(attrs={"type": "date"}),
             "next_maintenance": forms.DateInput(attrs={"type": "date"}),
             "maintenance_interval_months": forms.NumberInput(
@@ -158,7 +161,10 @@ class ProfilePanelForm(_BaseProfileForm):
 
     class Meta:
         model = Profile
-        fields = ("location", "external_id", "manager_name", "phone", "address", "link")
+        fields = (
+            "location", "external_id", "manager_name", "phone", "address", "link",
+            "fecha_puesta_marcha",
+        )
         labels = {
             "location": "Ubicación",
             "external_id": "ID externo",
@@ -166,6 +172,7 @@ class ProfilePanelForm(_BaseProfileForm):
             "phone": "Teléfono",
             "address": "Dirección",
             "link": "Link del equipo (Wecon)",
+            "fecha_puesta_marcha": "Puesta en marcha de la caldera",
         }
         widgets = {
             "phone": forms.TextInput(attrs={"placeholder": "+56 9 1234 5678"}),
@@ -173,6 +180,7 @@ class ProfilePanelForm(_BaseProfileForm):
                 "placeholder": "https://servidor-wecon/...",
                 "spellcheck": "false",
             }),
+            "fecha_puesta_marcha": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
         }
 
     def __init__(self, *args, **kwargs):

@@ -551,3 +551,168 @@ def resumen_cliente(user, hoy=None) -> dict:
         "registrado_mes": registros.filter(year=anio, month=mes_actual).exists(),
         "total_registros": registros.count(),
     }
+
+
+# ---------------------------------------------------------------------------
+# Antes y después de la puesta en marcha de la caldera
+# ---------------------------------------------------------------------------
+_MEDIDAS = (
+    # clave, campo del modelo, nombre en el texto, unidad
+    ("gas", "m3_gas", "el consumo de gas", "m³"),
+    ("costo", "cost", "el costo", "$"),
+    ("agua", "m3_water", "el consumo de agua", "m³"),
+)
+
+
+def _fmt(valor: float, unidad: str) -> str:
+    """1234567.8 -> "1.234.568" (formato chileno, sin decimales)."""
+    texto = f"{round(valor):,}".replace(",", ".")
+    return f"${texto}" if unidad == "$" else f"{texto} m³"
+
+
+def _pct_texto(pct: float) -> str:
+    return f"{abs(pct):.1f}".replace(".", ",") + "%"
+
+
+def antes_despues(user, hoy=None) -> dict:
+    """Compara cada mes registrado después de la puesta en marcha con el mismo
+    mes del calendario antes de ella (el año más reciente que haya).
+
+    El mes de la puesta en marcha no se usa: mezcla los dos periodos. Solo se
+    suman los pares en que ambos meses tienen el dato, para comparar lo mismo.
+
+    Devuelve ``estado``: "sin_fecha", "sin_pares" o "ok", más los pares, los
+    totales por medida y un texto interpretado prudente (variación observada,
+    no ahorro atribuido).
+    """
+    perfil = getattr(user, "profile", None)
+    inicio = perfil.fecha_puesta_marcha if perfil else None
+    if not inicio:
+        return {"estado": "sin_fecha", "fecha": None}
+
+    base = {
+        "fecha": inicio.isoformat(),
+        "fecha_texto": inicio.strftime("%d/%m/%Y"),
+        "mes_excluido": f"{months.NOMBRES[inicio.month - 1].lower()} {inicio.year}",
+    }
+    corte = (inicio.year, inicio.month - 1)
+
+    registros = {}
+    for r in GasConsumption.objects.filter(user=user):
+        posicion = months.a_posicion(r.month)
+        if posicion is not None:
+            registros[(r.year, posicion)] = r
+
+    pares = []
+    for (anio, pos), despues in sorted(registros.items()):
+        if (anio, pos) <= corte:
+            continue
+        previos = [a for (a, p) in registros if p == pos and (a, p) < corte]
+        if not previos:
+            continue
+        antes = registros[(max(previos), pos)]
+        pares.append((antes, despues))
+
+    if not pares:
+        return {
+            **base, "estado": "sin_pares", "pares": [], "medidas": {},
+            "texto": [
+                "Todavía no hay meses comparables. Se necesita al menos un mes "
+                "registrado después de la puesta en marcha que también esté "
+                "registrado en algún año anterior.",
+            ],
+        }
+
+    medidas = {}
+    for clave, campo, _, _ in _MEDIDAS:
+        validos = [(getattr(a, campo), getattr(d, campo)) for a, d in pares
+                   if getattr(a, campo) is not None and getattr(d, campo) is not None]
+        if not validos:
+            continue
+        total_antes = float(sum(a for a, _ in validos))
+        total_despues = float(sum(d for _, d in validos))
+        medidas[clave] = {
+            "meses": len(validos),
+            "antes": total_antes,
+            "despues": total_despues,
+            "variacion": _variacion_pct(total_despues, total_antes),
+        }
+
+    # Precio por m³ de gas: separa el efecto de la tarifa del del consumo.
+    precio = None
+    con_ambos = [(a, d) for a, d in pares
+                 if a.cost is not None and d.cost is not None and a.m3_gas and d.m3_gas]
+    if con_ambos:
+        p_antes = float(sum(a.cost for a, _ in con_ambos) / sum(a.m3_gas for a, _ in con_ambos))
+        p_despues = float(sum(d.cost for _, d in con_ambos) / sum(d.m3_gas for _, d in con_ambos))
+        precio = {"antes": p_antes, "despues": p_despues, "variacion": _variacion_pct(p_despues, p_antes)}
+
+    return {
+        **base,
+        "estado": "ok",
+        "pares": [
+            {
+                "mes": months.ETIQUETAS_CORTAS[months.a_posicion(d.month)],
+                "anio_antes": a.year,
+                "anio_despues": d.year,
+                "gas": [_num_o_none(a.m3_gas), _num_o_none(d.m3_gas)],
+                "agua": [_num_o_none(a.m3_water), _num_o_none(d.m3_water)],
+                "costo": [_num_o_none(a.cost), _num_o_none(d.cost)],
+            }
+            for a, d in pares
+        ],
+        "medidas": medidas,
+        "precio_m3": precio,
+        "texto": _texto_antes_despues(pares, medidas, precio, base["mes_excluido"]),
+    }
+
+
+def _num_o_none(valor):
+    return float(valor) if valor is not None else None
+
+
+def _texto_antes_despues(pares, medidas, precio, mes_excluido) -> list[str]:
+    n = len(pares)
+    primero, ultimo = pares[0][1], pares[-1][1]
+    rango = (
+        f"{months.etiqueta(primero.month).lower()} {primero.year}"
+        if n == 1 else
+        f"{months.etiqueta(primero.month).lower()} {primero.year} a "
+        f"{months.etiqueta(ultimo.month).lower()} {ultimo.year}"
+    )
+    parrafos = [
+        f"Se comparan {n} mes{'es' if n != 1 else ''} posteriores a la puesta en "
+        f"marcha ({rango}) con los mismos meses de antes. El mes de la puesta en "
+        f"marcha ({mes_excluido}) no se incluye porque mezcla ambos periodos."
+    ]
+
+    for clave, _, nombre, unidad in _MEDIDAS:
+        m = medidas.get(clave)
+        if not m or m["variacion"] is None:
+            continue
+        v = m["variacion"]
+        if abs(v) < 1:
+            cambio = "se mantuvo prácticamente igual"
+        else:
+            cambio = f"fue {_pct_texto(v)} {'menor' if v < 0 else 'mayor'}"
+        parrafos.append(
+            f"En esos meses, {nombre} {cambio}: {_fmt(m['antes'], unidad)} antes "
+            f"y {_fmt(m['despues'], unidad)} después."
+        )
+
+    if precio and precio["variacion"] is not None and abs(precio["variacion"]) >= 5:
+        sube = precio["variacion"] > 0
+        parrafos.append(
+            f"El precio pagado por m³ de gas {'subió' if sube else 'bajó'} "
+            f"{_pct_texto(precio['variacion'])} ({_fmt(precio['antes'], '$')} → "
+            f"{_fmt(precio['despues'], '$')} por m³), así que parte de la diferencia en "
+            f"el costo se debe a la tarifa y no solo al consumo."
+        )
+
+    if n < 3:
+        parrafos.append("Con tan pocos meses comparables la diferencia todavía es poco representativa.")
+    parrafos.append(
+        "Son variaciones observadas entre periodos, no un ahorro atribuido a la "
+        "caldera: también influyen el clima, la ocupación del edificio y las tarifas."
+    )
+    return parrafos

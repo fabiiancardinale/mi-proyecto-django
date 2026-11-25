@@ -14,7 +14,7 @@
   const form = document.getElementById('formEditar');
   const boton = document.getElementById('btnGuardarEdicion');
   const errorGeneral = document.getElementById('e-error');
-  const CAMPOS = ['username', 'email', 'role', 'location', 'external_id', 'manager_name', 'phone', 'address', 'link'];
+  const CAMPOS = ['username', 'email', 'role', 'location', 'external_id', 'manager_name', 'phone', 'address', 'link', 'fecha_puesta_marcha'];
   let urlEdicion = null;
 
   function limpiarErrores() {
@@ -23,13 +23,13 @@
     errorGeneral.classList.add('hidden');
   }
 
-  function mostrarEdicion(f) {
+  function mostrarEdicion(f, foco = 'username') {
     limpiarErrores();
     urlEdicion = f.edit_url;
     CAMPOS.forEach((c) => (form.elements[c].value = f[c] || ''));
     form.elements.is_active.value = f.is_active ? 'True' : '';
     abrirModal(modalEditar);
-    setTimeout(() => form.elements.username.focus(), 50);
+    setTimeout(() => form.elements[foco].focus(), 50);
   }
 
   form.addEventListener('submit', async (e) => {
@@ -73,5 +73,5 @@
   });
 
   /* ------------------------------ Botones ------------------------------ */
-  document.querySelectorAll('.js-editar').forEach((b) => b.addEventListener('click', () => mostrarEdicion(fichas[b.dataset.id])));
+  document.querySelectorAll('.js-editar').forEach((b) => b.addEventListener('click', () => mostrarEdicion(fichas[b.dataset.id], b.dataset.foco)));
 })();

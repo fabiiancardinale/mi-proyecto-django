@@ -78,6 +78,12 @@ class Profile(models.Model):
     # migra de servidor se actualiza aqui, no en el codigo.
     link = models.URLField("Link del equipo", max_length=500, blank=True)
 
+    # Fecha en que se puso en marcha la caldera de EMATEL. Separa el consumo
+    # "antes" del "después" en la comparativa de la ficha.
+    fecha_puesta_marcha = models.DateField(
+        "Puesta en marcha de la caldera", null=True, blank=True
+    )
+
     # Mantenciones
     last_maintenance = models.DateField("Última mantención", null=True, blank=True)
     next_maintenance = models.DateField("Próxima mantención", null=True, blank=True)

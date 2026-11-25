@@ -54,6 +54,7 @@ class _PantallaEditarClienteState extends State<PantallaEditarCliente> {
   late bool _activo = f?.activo ?? true;
   late DateTime? _ultima = f?.ultimaMantencion;
   late DateTime? _proxima = f?.proximaMantencion;
+  late DateTime? _puesta = f?.fechaPuestaMarcha;
   bool _proximaTocada = false;
   bool _verClave = false;
 
@@ -84,6 +85,7 @@ class _PantallaEditarClienteState extends State<PantallaEditarCliente> {
       'address': _direccion.text.trim(),
       'link': _link.text.trim(),
       'maintenance_interval_months': int.tryParse(_intervalo.text) ?? 12,
+      'fecha_puesta_marcha': _puesta == null ? '' : _iso.format(_puesta!),
     };
     if (_esNuevo) {
       datos['password1'] = _clave1.text;
@@ -249,6 +251,22 @@ class _PantallaEditarClienteState extends State<PantallaEditarCliente> {
                   },
                 ),
               ]),
+            ),
+            sep,
+            Seccion(
+              titulo: 'Caldera',
+              icono: Icons.local_fire_department_outlined,
+              child: _CampoFecha(
+                etiqueta: 'Puesta en marcha',
+                valor: _puesta,
+                error: _err('fecha_puesta_marcha'),
+                ayuda: 'Separa el consumo de antes y después de la caldera',
+                alElegir: () async {
+                  final d = await _elegirFecha(_puesta);
+                  if (d != null) setState(() => _puesta = d);
+                },
+                alBorrar: () => setState(() => _puesta = null),
+              ),
             ),
             sep,
             Seccion(

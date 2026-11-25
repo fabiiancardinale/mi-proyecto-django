@@ -167,6 +167,7 @@ def _ficha_usuario(u: User) -> dict:
         "last_maintenance": fecha(perfil.last_maintenance) if perfil else "",
         "next_maintenance": fecha(perfil.next_maintenance) if perfil else "",
         "maintenance_interval_months": perfil.maintenance_interval_months if perfil else None,
+        "fecha_puesta_marcha": fecha(perfil.fecha_puesta_marcha, "%Y-%m-%d") if perfil else "",
         "edit_url": reverse("usuario_editar", args=[u.id]),
     }
 
@@ -241,6 +242,7 @@ def usuario_detalle(request: HttpRequest, pk: int) -> HttpResponse:
         "perfil": getattr(cliente, "profile", None),
         "form": form,
         "r": services.resumen_cliente(cliente, hoy),
+        "antes_despues": services.antes_despues(cliente),
         "series": services.series_por_anio(cliente),
         "rows": filas,
         "years_in_rows": sorted({f.year for f in filas}, reverse=True),
@@ -333,6 +335,7 @@ def user_dashboard(request: HttpRequest) -> HttpResponse:
         "profile": perfil,
         "form": form,
         "r": services.resumen_cliente(usuario),
+        "antes_despues": services.antes_despues(usuario),
         "rows": filas,
         "years_in_rows": services.anios_disponibles(usuario),
         "series": services.series_por_anio(usuario),

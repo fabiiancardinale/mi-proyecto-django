@@ -45,6 +45,7 @@ class Perfil {
     required this.proximaMantencion,
     required this.diasParaMantencion,
     required this.intervaloMeses,
+    this.fechaPuestaMarcha,
   });
 
   final String ubicacion;
@@ -57,6 +58,9 @@ class Perfil {
   final DateTime? proximaMantencion;
   final int? diasParaMantencion;
   final int intervaloMeses;
+
+  /// Puesta en marcha de la caldera: separa el "antes" del "después".
+  final DateTime? fechaPuestaMarcha;
 
   bool get tieneLink => link.startsWith('http://') || link.startsWith('https://');
 
@@ -71,6 +75,7 @@ class Perfil {
         proximaMantencion: _f(j['next_maintenance']),
         diasParaMantencion: j['days_to_next_maintenance'] as int?,
         intervaloMeses: (j['maintenance_interval_months'] ?? 12) as int,
+        fechaPuestaMarcha: _f(j['fecha_puesta_marcha']),
       );
 }
 
@@ -157,6 +162,7 @@ class Panel {
     required this.resumen,
     required this.series,
     required this.historial,
+    this.antesDespues,
   });
 
   final Usuario usuario;
@@ -165,6 +171,7 @@ class Panel {
   final Resumen resumen;
   final Map<int, Serie> series;
   final List<FilaHistorial> historial;
+  final AntesDespues? antesDespues;
 
   /// Años con datos, del más reciente al más antiguo.
   List<int> get anios => series.keys.toList()..sort((a, b) => b.compareTo(a));
@@ -180,6 +187,9 @@ class Panel {
         historial: (j['historial'] as List)
             .map((f) => FilaHistorial.desdeJson(f as Map<String, dynamic>))
             .toList(),
+        antesDespues: j['antes_despues'] == null
+            ? null
+            : AntesDespues.desdeJson(j['antes_despues'] as Map<String, dynamic>),
       );
 }
 
@@ -204,6 +214,7 @@ class FichaCliente {
     required this.proximaMantencion,
     required this.diasParaMantencion,
     required this.intervaloMeses,
+    this.fechaPuestaMarcha,
   });
 
   final int id;
@@ -224,6 +235,9 @@ class FichaCliente {
   final DateTime? proximaMantencion;
   final int? diasParaMantencion;
   final int intervaloMeses;
+
+  /// Puesta en marcha de la caldera: separa el "antes" del "después".
+  final DateTime? fechaPuestaMarcha;
 
   bool get tieneLink => link.isNotEmpty;
 
@@ -246,6 +260,7 @@ class FichaCliente {
         proximaMantencion: _f(j['next_maintenance']),
         diasParaMantencion: j['days_to_next_maintenance'] as int?,
         intervaloMeses: (j['maintenance_interval_months'] ?? 12) as int,
+        fechaPuestaMarcha: _f(j['fecha_puesta_marcha']),
       );
 }
 
@@ -288,5 +303,69 @@ class ResumenAdmin {
         conteo: ConteoAdmin.desdeJson(j['conteo'] as Map<String, dynamic>),
         mantencion: [for (final f in j['mantencion'] as List) FichaCliente.desdeJson(f as Map<String, dynamic>)],
         sinLink: [for (final f in j['sin_link'] as List) FichaCliente.desdeJson(f as Map<String, dynamic>)],
+      );
+}
+
+/// Totales de una medida en los meses comparables (antes y después).
+class MedidaAD {
+  MedidaAD({required this.meses, required this.antes, required this.despues, this.variacion});
+
+  final int meses;
+  final double antes;
+  final double despues;
+  final double? variacion;
+
+  factory MedidaAD.desdeJson(Map<String, dynamic> j) => MedidaAD(
+        meses: j['meses'] as int,
+        antes: _d(j['antes'])!,
+        despues: _d(j['despues'])!,
+        variacion: _d(j['variacion']),
+      );
+}
+
+/// Un mes después de la puesta en marcha y el mismo mes de antes.
+class ParAD {
+  ParAD({required this.mes, required this.anioAntes, required this.anioDespues, required this.gas, required this.costo});
+
+  final String mes;
+  final int anioAntes;
+  final int anioDespues;
+  final (double?, double?) gas;
+  final (double?, double?) costo;
+
+  factory ParAD.desdeJson(Map<String, dynamic> j) {
+    (double?, double?) par(Object? v) {
+      final l = v as List;
+      return (_d(l[0]), _d(l[1]));
+    }
+
+    return ParAD(
+      mes: j['mes'] as String,
+      anioAntes: j['anio_antes'] as int,
+      anioDespues: j['anio_despues'] as int,
+      gas: par(j['gas']),
+      costo: par(j['costo']),
+    );
+  }
+}
+
+/// Comparativa antes/después de la puesta en marcha de la caldera.
+/// [estado]: 'sin_fecha', 'sin_pares' u 'ok'.
+class AntesDespues {
+  AntesDespues({required this.estado, this.fecha, this.medidas = const {}, this.pares = const [], this.texto = const []});
+
+  final String estado;
+  final DateTime? fecha;
+  final Map<String, MedidaAD> medidas;
+  final List<ParAD> pares;
+  final List<String> texto;
+
+  factory AntesDespues.desdeJson(Map<String, dynamic> j) => AntesDespues(
+        estado: j['estado'] as String,
+        fecha: _f(j['fecha']),
+        medidas: ((j['medidas'] ?? <String, dynamic>{}) as Map<String, dynamic>)
+            .map((k, v) => MapEntry(k, MedidaAD.desdeJson(v as Map<String, dynamic>))),
+        pares: ((j['pares'] ?? []) as List).map((p) => ParAD.desdeJson(p as Map<String, dynamic>)).toList(),
+        texto: ((j['texto'] ?? []) as List).cast<String>(),
       );
 }

@@ -1,0 +1,75 @@
+{% comment %}
+  Comparativa antes/después de la puesta en marcha de la caldera.
+    {% include "includes/antes_despues.html" with ad=antes_despues es_admin=True %}
+  ad = services.antes_despues. Los gráficos los dibuja js/antes_despues.js
+  con {{ antes_despues|json_script:"antes-despues" }}.
+{% endcomment %}
+{% if es_admin or ad.estado != "sin_fecha" %}
+<section class="card" id="antesDespues">
+  <div class="card-head">
+    <div>
+      <h2><i class="fas fa-code-compare"></i> Antes y después de la caldera</h2>
+      <p class="sub">
+        {% if ad.fecha %}Puesta en marcha el {{ ad.fecha_texto }} · cada mes contra el mismo mes de antes
+        {% else %}Compara el consumo desde que se puso en marcha la caldera{% endif %}
+      </p>
+    </div>
+    {% if es_admin %}
+      <button type="button" class="btn btn-sm js-editar" data-id="{{ cliente.id }}" data-foco="fecha_puesta_marcha">
+        <i class="fas fa-calendar-check"></i> {% if ad.fecha %}Cambiar fecha{% else %}Definir fecha{% endif %}
+      </button>
+    {% endif %}
+  </div>
+  <div class="card-body stack">
+    {% if ad.estado == "sin_fecha" %}
+      <div class="empty-state">
+        <i class="fas fa-calendar-plus"></i>
+        {% if es_admin %}Define la fecha de puesta en marcha de la caldera para ver la comparativa.
+        {% else %}Tu administrador aún no registra la fecha de puesta en marcha de la caldera.{% endif %}
+      </div>
+    {% elif ad.estado == "sin_pares" %}
+      <div class="empty-state"><i class="fas fa-hourglass-half"></i>{{ ad.texto.0 }}</div>
+    {% else %}
+      <div class="ad-grid">
+        {% with m=ad.medidas.gas %}{% if m %}
+          <div class="ad-kpi">
+            <div class="kpi-top"><span class="kpi-icon gas"><i class="fas fa-fire-flame-simple"></i></span> Gas</div>
+            <div class="ad-valores"><span class="muted">{{ m.antes|floatformat:"0g" }}</span> <i class="fas fa-arrow-right"></i> <strong>{{ m.despues|floatformat:"0g" }} m³</strong></div>
+            <div class="kpi-sub">{% include "includes/delta.html" with pct=m.variacion %} en {{ m.meses }} mes{{ m.meses|pluralize:"es" }}</div>
+          </div>
+        {% endif %}{% endwith %}
+        {% with m=ad.medidas.costo %}{% if m %}
+          <div class="ad-kpi">
+            <div class="kpi-top"><span class="kpi-icon cost"><i class="fas fa-sack-dollar"></i></span> Costo</div>
+            <div class="ad-valores"><span class="muted">${{ m.antes|floatformat:"0g" }}</span> <i class="fas fa-arrow-right"></i> <strong>${{ m.despues|floatformat:"0g" }}</strong></div>
+            <div class="kpi-sub">{% include "includes/delta.html" with pct=m.variacion %} en {{ m.meses }} mes{{ m.meses|pluralize:"es" }}</div>
+          </div>
+        {% endif %}{% endwith %}
+        {% with m=ad.medidas.agua %}{% if m %}
+          <div class="ad-kpi">
+            <div class="kpi-top"><span class="kpi-icon water"><i class="fas fa-droplet"></i></span> Agua</div>
+            <div class="ad-valores"><span class="muted">{{ m.antes|floatformat:"0g" }}</span> <i class="fas fa-arrow-right"></i> <strong>{{ m.despues|floatformat:"0g" }} m³</strong></div>
+            <div class="kpi-sub">{% include "includes/delta.html" with pct=m.variacion %} en {{ m.meses }} mes{{ m.meses|pluralize:"es" }}</div>
+          </div>
+        {% endif %}{% endwith %}
+      </div>
+
+      <div class="ad-texto">
+        <i class="fas fa-circle-info"></i>
+        <div>{% for p in ad.texto %}<p>{{ p }}</p>{% endfor %}</div>
+      </div>
+
+      <div class="chart-grid">
+        <div>
+          <div class="chart-title"><h3><i class="fas fa-fire-flame-simple gas"></i> Gas por mes (m³)</h3></div>
+          <div class="chart-box"><canvas id="graficoAdGas" aria-label="Gas antes y después de la puesta en marcha"></canvas></div>
+        </div>
+        <div>
+          <div class="chart-title"><h3><i class="fas fa-sack-dollar cost"></i> Costo por mes</h3></div>
+          <div class="chart-box"><canvas id="graficoAdCosto" aria-label="Costo antes y después de la puesta en marcha"></canvas></div>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}

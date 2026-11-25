@@ -7,6 +7,7 @@ from .models import GasConsumption, Profile, User
 
 PERFIL_FIELDSETS = (
     ("Sitio", {"fields": ("location", "external_id", "manager_name", "phone", "address", "link")}),
+    ("Caldera", {"fields": ("fecha_puesta_marcha",)}),
     ("Mantenciones", {"fields": ("last_maintenance", "next_maintenance", "maintenance_interval_months")}),
     ("Reportes", {"fields": ("report_frequency", "report_format", "report_email")}),
 )

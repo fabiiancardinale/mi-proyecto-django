@@ -735,3 +735,16 @@ i.gas { color: var(--gas); }
 .importar-tabla td.strong { font-weight: 600; }
 .importar-tabla td.strong .badge { margin-left: 6px; font-weight: 500; }
 .importar-tabla tr.is-omitida td.strong .badge { opacity: 1; }
+
+/* ---------------------------------------------------------------------
+   Antes y después de la caldera
+   --------------------------------------------------------------------- */
+.ad-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.ad-kpi { border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.ad-valores { font-size: 15px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.ad-valores strong { font-size: 18px; }
+.ad-valores i { font-size: 11px; color: var(--fg-subtle); }
+.ad-texto { display: flex; gap: 10px; padding: 14px 16px; border-radius: var(--r-md); background: var(--info-soft); color: var(--fg-2); font-size: 13.5px; line-height: 1.5; }
+.ad-texto > i { color: var(--primary-600); margin-top: 3px; }
+.ad-texto p { margin: 0 0 6px; }
+.ad-texto p:last-child { margin: 0; color: var(--fg-muted); font-size: 12.5px; }

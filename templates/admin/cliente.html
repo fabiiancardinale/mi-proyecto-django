@@ -46,6 +46,7 @@
 <!-- ---------------------------- Resumen ---------------------------- -->
 <section class="tab-panel stack" data-panel="resumen" role="tabpanel">
   {% include "includes/consumo_kpis.html" with r=r %}
+  {% include "includes/antes_despues.html" with ad=antes_despues es_admin=True %}
   {% include "includes/consumo_grafico.html" with series=series %}
 </section>
 
@@ -77,6 +78,7 @@
       <section class="card">
         <div class="card-head"><div><h2><i class="fas fa-screwdriver-wrench"></i> Mantenciones</h2></div></div>
         <table class="kv-table">
+          <tr><th>Puesta en marcha</th><td>{{ perfil.fecha_puesta_marcha|date:"d/m/Y"|default:"—" }}</td></tr>
           <tr><th>Última</th><td>{{ perfil.last_maintenance|date:"d/m/Y"|default:"—" }}</td></tr>
           <tr><th>Próxima</th><td>
             {% if perfil.next_maintenance %}
@@ -110,12 +112,14 @@
 
 {{ fichas|json_script:"fichas-usuarios" }}
 {{ series|json_script:"series-consumo" }}
+{{ antes_despues|json_script:"antes-despues" }}
 {% endblock %}
 
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="{% static 'js/graficos.js' %}"></script>
 <script src="{% static 'js/graficos_anios.js' %}"></script>
+<script src="{% static 'js/antes_despues.js' %}"></script>
 <script src="{% static 'js/clientes.js' %}"></script>
 <script src="{% static 'js/importar_excel.js' %}"></script>
 {% endblock %}

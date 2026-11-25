@@ -5,6 +5,7 @@ import '../api/cliente_api.dart';
 import '../api/modelos.dart';
 import '../formato.dart';
 import '../tema.dart';
+import '../widgets/antes_despues.dart';
 import '../widgets/grafico_consumo.dart';
 import '../widgets/tarjetas.dart';
 import 'admin/editar_cliente.dart';
@@ -296,6 +297,12 @@ class _PantallaPanelState extends State<PantallaPanel> {
         ],
       ),
       const SizedBox(height: 16),
+
+      // ------------------------------------------- Antes y después
+      if (p.antesDespues case final ad? when widget.esAdmin || ad.estado != 'sin_fecha') ...[
+        SeccionAntesDespues(datos: ad, esAdmin: widget.esAdmin),
+        const SizedBox(height: 16),
+      ],
 
       // ------------------------------------------------------- Gráfico
       Seccion(

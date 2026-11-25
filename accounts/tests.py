@@ -1288,3 +1288,112 @@ class DatosBoletaManualTest(TestCase):
         services.registrar_consumo(user=self.cliente, year=2026, month="oct", m3_gas=1, cost=500)
         series = services.series_por_anio(self.cliente)
         self.assertEqual(series[2026]["cost"][9], 500.0)
+
+
+# ---------------------------------------------------------------------------
+# Antes y después de la puesta en marcha
+# ---------------------------------------------------------------------------
+class AntesDespuesTest(TestCase):
+    def setUp(self):
+        self.cliente = User.objects.create_user("hotel", "h@e.cl", "x", role="user")
+        self.perfil = Profile.objects.get(user=self.cliente)
+
+    def _cargar(self, filas):
+        for anio, mes, gas, costo in filas:
+            services.registrar_consumo(user=self.cliente, year=anio, month=mes, m3_gas=gas, cost=costo)
+
+    def _con_fecha(self, fecha):
+        self.perfil.fecha_puesta_marcha = fecha
+        self.perfil.save()
+        self.cliente.refresh_from_db()
+
+    def test_sin_fecha(self):
+        self.assertEqual(services.antes_despues(self.cliente)["estado"], "sin_fecha")
+
+    def test_sin_meses_comparables(self):
+        self._cargar([(2026, "jun", 100, 1000)])
+        self._con_fecha(datetime.date(2026, 5, 10))
+        r = services.antes_despues(self.cliente)
+        self.assertEqual(r["estado"], "sin_pares")
+        self.assertIn("Todavía no hay meses comparables", r["texto"][0])
+
+    def test_compara_mismo_mes_y_excluye_el_mes_de_la_puesta_en_marcha(self):
+        self._cargar([
+            (2025, "may", 999, 999),      # mismo mes que la puesta en marcha: no se usa como "antes" de mayo 2026
+            (2025, "jun", 200, 200_000),
+            (2025, "jul", 100, 100_000),
+            (2026, "may", 50, 50_000),    # mes de la puesta en marcha: se excluye
+            (2026, "jun", 150, 180_000),
+            (2026, "jul", 100, 120_000),
+        ])
+        self._con_fecha(datetime.date(2026, 5, 10))
+        r = services.antes_despues(self.cliente)
+        self.assertEqual(r["estado"], "ok")
+        self.assertEqual([(p["mes"], p["anio_antes"], p["anio_despues"]) for p in r["pares"]],
+                         [("Jun", 2025, 2026), ("Jul", 2025, 2026)])
+        gas = r["medidas"]["gas"]
+        self.assertEqual((gas["antes"], gas["despues"], gas["meses"]), (300.0, 250.0, 2))
+        self.assertAlmostEqual(gas["variacion"], -16.7, places=1)
+        self.assertNotIn("agua", r["medidas"])          # no hay datos de agua
+        texto = " ".join(r["texto"])
+        self.assertIn("16,7% menor", texto)
+        self.assertIn("(mayo 2026) no se incluye", texto)
+        self.assertIn("no un ahorro atribuido", texto)
+        self.assertIn("poco representativa", texto)     # solo 2 meses
+        # El precio por m³ subió 44%: se avisa que influye la tarifa.
+        self.assertIn("precio pagado por m³ de gas subió", texto)
+
+    def test_usa_el_ultimo_anio_antes_de_la_puesta_en_marcha(self):
+        self._cargar([(2024, "mar", 400, None), (2025, "mar", 300, None), (2027, "mar", 150, None)])
+        self._con_fecha(datetime.date(2026, 1, 1))
+        r = services.antes_despues(self.cliente)
+        self.assertEqual([(p["anio_antes"], p["anio_despues"]) for p in r["pares"]], [(2025, 2027)])
+        self.assertNotIn("costo", r["medidas"])
+
+    def test_la_ficha_y_mi_consumo_muestran_la_comparativa(self):
+        self._cargar([(2025, "jun", 200, 1000), (2026, "jun", 150, 900)])
+        self._con_fecha(datetime.date(2026, 5, 10))
+        admin = User.objects.create_user("jefe", "j@e.cl", "x", role="admin")
+        self.client.force_login(admin)
+        r = self.client.get(reverse("usuario_detalle", args=[self.cliente.pk]))
+        self.assertContains(r, 'id="antesDespues"')
+        self.assertContains(r, "Puesta en marcha el 10/05/2026")
+        self.assertContains(r, 'data-foco="fecha_puesta_marcha"')
+        self.assertContains(r, 'id="antes-despues"')
+        self.client.force_login(self.cliente)
+        r = self.client.get(reverse("user_dashboard"))
+        self.assertContains(r, "Antes y después de la caldera")
+        self.assertNotContains(r, "Cambiar fecha")
+
+    def test_el_cliente_no_ve_la_tarjeta_si_no_hay_fecha(self):
+        self.client.force_login(self.cliente)
+        self.assertNotContains(self.client.get(reverse("user_dashboard")), 'id="antesDespues"')
+
+    def test_el_admin_guarda_la_fecha_desde_el_modal(self):
+        admin = User.objects.create_user("jefe", "j@e.cl", "x", role="admin")
+        self.client.force_login(admin)
+        r = self.client.post(reverse("usuario_editar", args=[self.cliente.pk]), {
+            "username": "hotel", "email": "h@e.cl", "role": "user", "is_active": "True",
+            "fecha_puesta_marcha": "2026-05-10",
+        })
+        self.assertEqual(r.status_code, 200, r.content)
+        self.perfil.refresh_from_db()
+        self.assertEqual(self.perfil.fecha_puesta_marcha, datetime.date(2026, 5, 10))
+
+    def test_api_panel_y_edicion(self):
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        admin = User.objects.create_user("jefe", "j@e.cl", "x", role="admin")
+        auth = {"HTTP_AUTHORIZATION": f"Bearer {RefreshToken.for_user(admin).access_token}"}
+        r = self.client.patch(f"/api/clientes/{self.cliente.pk}/", {"fecha_puesta_marcha": "2026-05-10"},
+                              content_type="application/json", **auth)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["fecha_puesta_marcha"], "2026-05-10")
+        datos = self.client.get(f"/api/panel/?user_id={self.cliente.pk}", **auth).json()
+        self.assertEqual(datos["perfil"]["fecha_puesta_marcha"], "2026-05-10")
+        self.assertEqual(datos["antes_despues"]["estado"], "sin_pares")
+        # Borrarla
+        self.client.patch(f"/api/clientes/{self.cliente.pk}/", {"fecha_puesta_marcha": ""},
+                          content_type="application/json", **auth)
+        self.perfil.refresh_from_db()
+        self.assertIsNone(self.perfil.fecha_puesta_marcha)
