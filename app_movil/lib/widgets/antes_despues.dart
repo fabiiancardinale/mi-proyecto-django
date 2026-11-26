@@ -56,12 +56,7 @@ class _SeccionAntesDespuesState extends State<SeccionAntesDespues> {
                 for (final (i, p) in d.texto.indexed)
                   Padding(
                     padding: EdgeInsets.only(bottom: i == d.texto.length - 1 ? 0 : 6),
-                    child: Text(
-                      p,
-                      style: i == d.texto.length - 1
-                          ? t.bodySmall?.copyWith(color: Colores.textoSuave)
-                          : t.bodyMedium?.copyWith(height: 1.35),
-                    ),
+                    child: Text(p, style: t.bodyMedium?.copyWith(height: 1.35)),
                   ),
               ],
             ),

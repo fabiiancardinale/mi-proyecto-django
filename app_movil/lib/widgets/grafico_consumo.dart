@@ -18,6 +18,7 @@ class GraficoConsumo extends StatelessWidget {
     required this.serie,
     this.anioComparado,
     this.serieComparada,
+    this.puestaEnMarcha,
   });
 
   final Magnitud magnitud;
@@ -25,6 +26,50 @@ class GraficoConsumo extends StatelessWidget {
   final Serie serie;
   final int? anioComparado;
   final Serie? serieComparada;
+
+  /// Fecha de puesta en marcha: se marca con una línea si su año se muestra.
+  final DateTime? puestaEnMarcha;
+
+  static const _altoEtiqueta = 18.0;
+  static const _altoEjeX = 22.0; // reservedSize por defecto de los títulos de abajo
+
+  bool get _marcaEnPrincipal => puestaEnMarcha?.year == anio;
+  bool get _marcaVisible => _marcaEnPrincipal || (anioComparado != null && puestaEnMarcha?.year == anioComparado);
+
+  /// Pone el gráfico bajo una línea punteada en la fecha de puesta en marcha.
+  /// fl_chart no dibuja líneas verticales en gráficos de barras, así que se
+  /// calcula la posición: 12 grupos repartidos en el ancho útil del gráfico.
+  Widget _conMarca(Widget grafico, {required double ejeY}) {
+    if (!_marcaVisible) return grafico;
+    final f = puestaEnMarcha!;
+    final diasMes = DateTime(f.year, f.month + 1, 0).day;
+    final color = _marcaEnPrincipal ? Colores.primario : Colores.anterior;
+    final texto = _marcaEnPrincipal ? 'Puesta en marcha' : 'Puesta en marcha ${f.year}';
+    return LayoutBuilder(builder: (context, c) {
+      final ancho = c.maxWidth - ejeY;
+      final x = ejeY + ancho / 12 * (f.month - 1 + (f.day - 1) / diasMes);
+      const anchoTexto = 120.0;
+      return Stack(
+        children: [
+          Positioned(
+            left: x - 0.75,
+            top: _altoEtiqueta,
+            bottom: _altoEjeX,
+            child: CustomPaint(size: const Size(1.5, double.infinity), painter: _Punteada(color)),
+          ),
+          Positioned(
+            left: (x - anchoTexto / 2).clamp(0, c.maxWidth - anchoTexto),
+            top: 0,
+            width: anchoTexto,
+            child: Text(texto,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: color)),
+          ),
+          Positioned.fill(top: _altoEtiqueta, child: grafico),
+        ],
+      );
+    });
+  }
 
   List<double?> _valores(Serie s) => switch (magnitud) {
         Magnitud.agua => s.agua,
@@ -65,8 +110,8 @@ class GraficoConsumo extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          height: 200,
-          child: BarChart(
+          height: 200 + (_marcaVisible ? _altoEtiqueta : 0),
+          child: _conMarca(ejeY: magnitud == Magnitud.costo ? 42 : 36, BarChart(
             BarChartData(
               maxY: tope,
               alignment: BarChartAlignment.spaceAround,
@@ -128,7 +173,7 @@ class GraficoConsumo extends StatelessWidget {
                   ),
               ],
             ),
-          ),
+          )),
         ),
         const SizedBox(height: 10),
         Wrap(
@@ -168,4 +213,23 @@ class _Leyenda extends StatelessWidget {
           Text(texto, style: const TextStyle(fontSize: 12, color: Colores.textoSuave)),
         ],
       );
+}
+
+class _Punteada extends CustomPainter {
+  const _Punteada(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pincel = Paint()
+      ..color = color
+      ..strokeWidth = size.width;
+    for (double y = 0; y < size.height; y += 7) {
+      canvas.drawLine(Offset(size.width / 2, y), Offset(size.width / 2, (y + 4).clamp(0, size.height)), pincel);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Punteada old) => old.color != color;
 }

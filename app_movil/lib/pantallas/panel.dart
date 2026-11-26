@@ -347,6 +347,7 @@ class _PantallaPanelState extends State<PantallaPanel> {
                       serie: p.series[_anioA]!,
                       anioComparado: _anioB == _anioA ? null : _anioB,
                       serieComparada: _anioB == null || _anioB == _anioA ? null : p.series[_anioB],
+                      puestaEnMarcha: p.antesDespues?.fecha,
                     ),
                 ],
               ),

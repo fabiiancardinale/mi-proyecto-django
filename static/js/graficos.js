@@ -17,6 +17,7 @@
     water: css('--water', '#0891b2'),
     gas: css('--gas', '#e2730b'),
     cost: css('--cost', '#0f9d6b'),
+    marca: css('--primary-600', '#0b6bcb'),
     prev: css('--prev', '#94a3b8'),
     linea: css('--line-soft', '#eef1f5'),
     texto: css('--fg-muted', '#66748a'),

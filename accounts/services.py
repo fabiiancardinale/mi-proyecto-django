@@ -711,8 +711,4 @@ def _texto_antes_despues(pares, medidas, precio, mes_excluido) -> list[str]:
 
     if n < 3:
         parrafos.append("Con tan pocos meses comparables la diferencia todavía es poco representativa.")
-    parrafos.append(
-        "Son variaciones observadas entre periodos, no un ahorro atribuido a la "
-        "caldera: también influyen el clima, la ocupación del edificio y las tarifas."
-    )
     return parrafos

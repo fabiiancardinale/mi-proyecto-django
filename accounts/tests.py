@@ -1338,7 +1338,7 @@ class AntesDespuesTest(TestCase):
         texto = " ".join(r["texto"])
         self.assertIn("16,7% menor", texto)
         self.assertIn("(mayo 2026) no se incluye", texto)
-        self.assertIn("no un ahorro atribuido", texto)
+        self.assertNotIn("ahorro atribuido", texto)
         self.assertIn("poco representativa", texto)     # solo 2 meses
         # El precio por m³ subió 44%: se avisa que influye la tarifa.
         self.assertIn("precio pagado por m³ de gas subió", texto)

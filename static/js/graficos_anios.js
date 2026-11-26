@@ -26,10 +26,51 @@
     selA.value = anios[0];
     selB.value = anios[1] ?? anios[0];
 
-    const gAgua = new Chart(lienzo, { type: 'bar', data: { labels: G.MESES, datasets: [] }, options: G.opciones() });
-    const gGas = new Chart(document.getElementById('graficoGas'), { type: 'line', data: { labels: G.MESES, datasets: [] }, options: G.opciones() });
+    // Línea vertical en la fecha de puesta en marcha de la caldera, cuando
+    // uno de los dos años mostrados es el de la instalación.
+    const ad = window.EMATEL.leerJSON('antes-despues');
+    const inicio = ad && ad.fecha ? new Date(`${ad.fecha}T12:00:00`) : null;
+    const marca = {
+      id: 'puestaEnMarcha',
+      beforeDatasetsDraw(chart) {
+        if (!inicio) return;
+        const anio = inicio.getFullYear();
+        const enA = Number(selA.value) === anio;
+        if (!enA && Number(selB.value) !== anio) return;
+        const x = chart.scales.x;
+        const diasMes = new Date(anio, inicio.getMonth() + 1, 0).getDate();
+        const fraccion = (inicio.getDate() - 1) / diasMes;
+        const px = x.getPixelForValue(inicio.getMonth()) + (fraccion - 0.5) * (x.width / 12);
+        const { top, bottom } = chart.chartArea;
+        const ctx = chart.ctx;
+        const color = enA ? G.colores.marca : G.colores.prev;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(px, top);
+        ctx.lineTo(px, bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = color;
+        ctx.font = `600 11px ${Chart.defaults.font.family}`;
+        const texto = `Puesta en marcha${enA ? '' : ` ${anio}`}`;
+        const ancho = ctx.measureText(texto).width;
+        ctx.textAlign = px + ancho / 2 > chart.chartArea.right ? 'right' : px - ancho / 2 < chart.chartArea.left ? 'left' : 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(texto, px, top - 16);
+        ctx.restore();
+      },
+    };
+
+    // Espacio arriba para la etiqueta de la marca.
+    const opciones = (unidad) => ({ ...G.opciones(unidad), layout: { padding: { top: inicio ? 18 : 0 } } });
+
+    const gAgua = new Chart(lienzo, { type: 'bar', data: { labels: G.MESES, datasets: [] }, options: opciones(), plugins: [marca] });
+    const gGas = new Chart(document.getElementById('graficoGas'), { type: 'line', data: { labels: G.MESES, datasets: [] }, options: opciones(), plugins: [marca] });
     const lienzoCosto = document.getElementById('graficoCosto');
-    const gCosto = lienzoCosto && new Chart(lienzoCosto, { type: 'bar', data: { labels: G.MESES, datasets: [] }, options: G.opciones('$') });
+    const gCosto = lienzoCosto && new Chart(lienzoCosto, { type: 'bar', data: { labels: G.MESES, datasets: [] }, options: opciones('$'), plugins: [marca] });
     const totalAgua = document.getElementById('totalAgua');
     const totalGas = document.getElementById('totalGas');
     const totalCosto = document.getElementById('totalCosto');
