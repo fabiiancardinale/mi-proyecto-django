@@ -2194,3 +2194,64 @@ class AvisosMantencionTest(TestCase):
         from django.core.management.base import CommandError
         with self.assertRaises(CommandError):
             call_command("enviar_avisos_mantencion", fecha="01-12-2026")
+
+
+class ApiNotificacionesTest(TestCase):
+    """/api/notificaciones/: avisos que la app muestra en el teléfono."""
+
+    def setUp(self):
+        self.admin = User.objects.create_user("jefe", "j@e.cl", "clave-segura-3", role="admin")
+        self.cliente = User.objects.create_user("hotel", "h@e.cl", "clave-segura-1", role="user")
+        self.hoy = timezone.localdate()
+
+    def _fecha(self, usuario, dias):
+        p = usuario.profile
+        p.location = "Hotel Central"
+        p.next_maintenance = self.hoy + datetime.timedelta(days=dias)
+        p.save()
+
+    def _get(self, usuario, clave):
+        r = self.client.post("/api/auth/token/", {"username": usuario, "password": clave},
+                             content_type="application/json")
+        auth = {"HTTP_AUTHORIZATION": f"Bearer {r.json()['access']}"}
+        return self.client.get("/api/notificaciones/", **auth).json()["notificaciones"]
+
+    def test_requiere_sesion(self):
+        self.assertEqual(self.client.get("/api/notificaciones/").status_code, 401)
+
+    def test_cliente_con_mantencion_en_5_dias(self):
+        self._fecha(self.cliente, 5)
+        [n] = self._get("hotel", "clave-segura-1")
+        self.assertEqual(n["tipo"], "7d")
+        self.assertEqual(n["titulo"], "Mantención en 5 días")
+        self.assertIn("Hotel Central", n["cuerpo"])
+        self.assertTrue(n["id"].endswith("-7d"))
+
+    def test_el_id_cambia_de_etapa_y_no_entre_dias(self):
+        self._fecha(self.cliente, 20)
+        a = self._get("hotel", "clave-segura-1")[0]["id"]
+        self._fecha(self.cliente, 21)
+        self.assertNotEqual(a, self._get("hotel", "clave-segura-1")[0]["id"])  # otra fecha
+        self._fecha(self.cliente, 20)
+        self.assertEqual(a, self._get("hotel", "clave-segura-1")[0]["id"])
+
+    def test_vencida_repite_por_semana(self):
+        self._fecha(self.cliente, -3)
+        [n] = self._get("hotel", "clave-segura-1")
+        self.assertEqual(n["tipo"], "vencida")
+        self.assertRegex(n["id"], r"-vencida-\d{4}w\d{2}$")
+
+    def test_sin_aviso_si_falta_mucho(self):
+        self._fecha(self.cliente, 60)
+        self.assertEqual(self._get("hotel", "clave-segura-1"), [])
+
+    def test_admin_recibe_resumen(self):
+        self._fecha(self.cliente, -2)
+        otro = User.objects.create_user("colegio", "c@e.cl", "clave-segura-2")
+        self._fecha(otro, 4)
+        [n] = self._get("jefe", "clave-segura-3")
+        self.assertEqual(n["tipo"], "resumen")
+        self.assertEqual(n["cuerpo"], "Mantenciones: 1 vencida y 1 en los próximos 7 días.")
+
+    def test_admin_sin_pendientes_no_recibe_nada(self):
+        self.assertEqual(self._get("jefe", "clave-segura-3"), [])

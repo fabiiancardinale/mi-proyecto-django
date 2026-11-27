@@ -90,6 +90,14 @@ class ClienteApi {
     return Panel.desdeJson(datos as Map<String, dynamic>);
   }
 
+  /// Avisos de mantención para mostrar como notificación del teléfono.
+  Future<List<Notificacion>> notificaciones() async {
+    final datos = await _get('/api/notificaciones/') as Map<String, dynamic>;
+    return [
+      for (final n in datos['notificaciones'] as List) Notificacion.desdeJson(n as Map<String, dynamic>),
+    ];
+  }
+
   // ----------------------------------------------------- Administración
 
   Future<ResumenAdmin> resumenAdmin() async =>

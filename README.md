@@ -202,6 +202,10 @@ Solo los avisos de mantención: `python manage.py enviar_avisos_mantencion`.
 Ambos aceptan `--simular`. En el servidor se programa con cron una vez al
 día: ver la sección 8 de [DESPLIEGUE.md](DESPLIEGUE.md).
 
+La app móvil muestra los mismos avisos como notificación del teléfono
+(consulta `/api/notificaciones/` en segundo plano; no necesita configuración
+en el servidor).
+
 ---
 
 ## Despliegue en el VPS
@@ -281,7 +285,7 @@ autocontenidas y seguir funcionando aunque el código de la app cambie.
 python manage.py test accounts
 ```
 
-109 pruebas que cubren la normalización de meses, el alta de consumo sin
+116 pruebas que cubren la normalización de meses, el alta de consumo sin
 duplicados, los permisos por rol, la edición del link desde la interfaz y la
 generación de reportes.
 

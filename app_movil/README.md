@@ -18,6 +18,21 @@ App Flutter para los clientes de EMATEL. Usa la API REST del proyecto Django
 Al registrar un mes que ya existe solo cambian los campos que se completan:
 cargar el gas no borra el agua.
 
+## Notificaciones de mantención
+
+La app avisa en el teléfono, aunque esté cerrada, cuando a una mantención le
+faltan 30 o 7 días y cada semana mientras esté vencida. Los administradores
+reciben un resumen ("Mantenciones: 2 vencidas y 1 en los próximos 7 días").
+
+- No usa Firebase: cada 3 horas Android corre una tarea en segundo plano
+  (WorkManager) que consulta `/api/notificaciones/` y muestra solo los avisos
+  que no haya mostrado antes. También revisa cada vez que se abre la app.
+- El permiso para notificar se pide después de iniciar sesión (Android 13+).
+- Android puede atrasar la revisión si el teléfono está en ahorro de batería;
+  para avisos de mantención eso no importa.
+- En iPhone las tareas en segundo plano requieren configuración extra en Xcode
+  (BGTaskScheduler); sin ella, el aviso aparece al abrir la app.
+
 ## Requisitos
 
 - [Flutter](https://docs.flutter.dev/get-started/install) 3.50 o superior.
@@ -112,6 +127,7 @@ renueva sola; la sesión dura 30 días sin uso.
 | POST   | `/api/auth/token/`   | Iniciar sesión                            |
 | POST   | `/api/auth/refresh/` | Renovar el token                          |
 | GET    | `/api/panel/`        | Todo el panel (`?user_id=` para admin)    |
+| GET    | `/api/notificaciones/` | Avisos para notificar en el teléfono    |
 | POST   | `/api/consumption/`  | Registrar o actualizar un mes             |
 | GET    | `/api/admin/resumen/`| Indicadores del administrador             |
 | GET    | `/api/clientes/`     | Lista (`?q=`, `?status=`, `?role=`)       |

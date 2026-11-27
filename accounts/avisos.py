@@ -189,3 +189,87 @@ def ejecutar(hoy: datetime.date | None = None, *, enviar_correos: bool = True) -
         else:
             resultado.enviados.append((perfil, tipo))
     return resultado
+
+# ---------------------------------------------------------------------------
+# Notificaciones de la app móvil
+# ---------------------------------------------------------------------------
+# La app consulta /api/notificaciones/ en segundo plano y muestra en el
+# teléfono las que no haya mostrado antes (las reconoce por su "id"). Por eso
+# el id cambia cuando debe volver a avisar: otra etapa (30 días → 7 días →
+# vencida) o, si está vencida, otra semana.
+
+
+def etapa(perfil: Profile, hoy: datetime.date) -> str | None:
+    """En qué etapa de aviso está la mantención hoy (sin mirar envíos)."""
+    if not perfil.next_maintenance:
+        return None
+    dias = (perfil.next_maintenance - hoy).days
+    if dias < 0:
+        return Tipo.VENCIDA
+    if dias <= 7:
+        return Tipo.SIETE_DIAS
+    if dias <= 30:
+        return Tipo.TREINTA_DIAS
+    return None
+
+
+def _semana(hoy: datetime.date) -> str:
+    anio, semana, _ = hoy.isocalendar()
+    return f"{anio}w{semana:02d}"
+
+
+def notificaciones_para(user: User, hoy: datetime.date) -> list[dict]:
+    """Lo que la app debe mostrar a este usuario hoy."""
+    es_admin = user.is_superuser or user.is_admin()
+    if es_admin:
+        return _resumen_admin(hoy)
+
+    perfil = getattr(user, "profile", None)
+    tipo = etapa(perfil, hoy) if perfil else None
+    if tipo is None:
+        return []
+    fecha = perfil.next_maintenance
+    dias = (fecha - hoy).days
+    sitio = perfil.location or "su caldera"
+    if tipo == Tipo.VENCIDA:
+        titulo = "Mantención vencida"
+        cuerpo = f"La mantención de {sitio} venció el {fecha:%d/%m/%Y}. Coordínela con EMATEL."
+        clave = f"{tipo}-{_semana(hoy)}"
+    else:
+        titulo = "Mantención hoy" if dias == 0 else f"Mantención en {dias} día{'s' if dias != 1 else ''}"
+        cuerpo = f"La próxima mantención de {sitio} es el {fecha:%d/%m/%Y}."
+        clave = tipo
+    return [{
+        "id": f"mant-{perfil.pk}-{fecha.isoformat()}-{clave}",
+        "tipo": tipo,
+        "titulo": titulo,
+        "cuerpo": cuerpo,
+        "user_id": user.pk,
+    }]
+
+
+def _resumen_admin(hoy: datetime.date) -> list[dict]:
+    """Para administradores: un resumen de vencidas y próximas (≤ 7 días)."""
+    vencidas = proximas = 0
+    for perfil in perfiles_a_revisar():
+        tipo = etapa(perfil, hoy)
+        if tipo == Tipo.VENCIDA:
+            vencidas += 1
+        elif tipo == Tipo.SIETE_DIAS:
+            proximas += 1
+    if not (vencidas or proximas):
+        return []
+    partes = []
+    if vencidas:
+        partes.append(f"{vencidas} vencida{'s' if vencidas != 1 else ''}")
+    if proximas:
+        partes.append(f"{proximas} en los próximos 7 días")
+    return [{
+        # Cambia si cambian los números o la semana: así avisa de lo nuevo
+        # sin repetir lo mismo todos los días.
+        "id": f"admin-{_semana(hoy)}-{vencidas}-{proximas}",
+        "tipo": "resumen",
+        "titulo": "Mantenciones por atender",
+        "cuerpo": "Mantenciones: " + " y ".join(partes) + ".",
+        "user_id": None,
+    }]

@@ -385,3 +385,23 @@ class AntesDespues {
         texto: ((j['texto'] ?? []) as List).cast<String>(),
       );
 }
+
+/// Aviso que la app muestra como notificación del teléfono.
+class Notificacion {
+  Notificacion({required this.id, required this.tipo, required this.titulo, required this.cuerpo, this.usuarioId});
+
+  /// Identifica el aviso: si ya se mostró uno con este id, no se repite.
+  final String id;
+  final String tipo;
+  final String titulo;
+  final String cuerpo;
+  final int? usuarioId;
+
+  factory Notificacion.desdeJson(Map<String, dynamic> j) => Notificacion(
+        id: j['id'] as String,
+        tipo: (j['tipo'] ?? '') as String,
+        titulo: j['titulo'] as String,
+        cuerpo: j['cuerpo'] as String,
+        usuarioId: j['user_id'] as int?,
+      );
+}

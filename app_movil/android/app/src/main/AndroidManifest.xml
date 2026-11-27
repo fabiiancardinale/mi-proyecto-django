@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- La app consulta la API de EMATEL. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Avisos de mantención como notificación (Android 13+ pide permiso). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- usesCleartextTraffic: el servidor (http://82.25.79.89) aún no tiene
          HTTPS. Cuando lo tenga, quita este atributo. -->

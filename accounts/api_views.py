@@ -5,6 +5,7 @@ Rutas (prefijo /api/):
   auth/refresh/    POST  refresh -> nuevo access
   me/              GET   cuenta y perfil del usuario autenticado
   panel/           GET   todo lo que muestra el panel en una sola llamada
+  notificaciones/  GET   avisos de mantención para mostrar en el teléfono
   consumption/     GET   registros; POST registra o actualiza un mes
   consumption/importar/  POST  Excel: vista previa o, con confirmar=1, guarda
   consumption/<id>/boletas/  POST agrega boletas al mes (multipart)
@@ -28,7 +29,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import boletas, importar_excel, lector_boletas, months, services
+from . import avisos, boletas, importar_excel, lector_boletas, months, services
 from .api_admin import es_admin
 from .api_serializers import GasConsumptionSerializer, MeSerializer
 from .forms import CAMPOS_BOLETA, AdminGasConsumptionForm, GasConsumptionForm
@@ -300,3 +301,18 @@ def guardar_boletas(request):
         usuario, request.FILES.getlist("archivo"), request.data.get("filas"), request.data.get("modo")
     )
     return Response(datos, status=estado)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def notificaciones(request):
+    """Avisos que la app muestra como notificación en el teléfono.
+
+    La app consulta esto en segundo plano cada pocas horas y muestra solo los
+    ``id`` que no haya mostrado antes.
+    """
+    hoy = timezone.localdate()
+    return Response({
+        "notificaciones": avisos.notificaciones_para(request.user, hoy),
+        "revisar_cada_horas": 3,
+    })

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
 import '../api/modelos.dart';
+import '../notificaciones.dart' as notificaciones;
 import 'admin/inicio_admin.dart';
 import 'login.dart';
 import 'panel.dart';
@@ -19,6 +20,16 @@ class PantallaInicio extends StatefulWidget {
 
 class _PantallaInicioState extends State<PantallaInicio> {
   late Future<Panel> _panel = widget.api.panel();
+
+  @override
+  void initState() {
+    super.initState();
+    // Con la sesión lista: pedir permiso y mostrar los avisos pendientes.
+    _panel.then((_) async {
+      await notificaciones.pedirPermiso();
+      await notificaciones.revisarYMostrar(api: widget.api);
+    }).catchError((_) {});
+  }
 
   @override
   Widget build(BuildContext context) {

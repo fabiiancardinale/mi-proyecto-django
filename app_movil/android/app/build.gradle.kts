@@ -6,10 +6,14 @@ plugins {
 
 android {
     namespace = "cl.ematel.ematel_app"
-    compileSdk = flutter.compileSdkVersion
+    // 37: lo exigen flutter_local_notifications y workmanager. No cambia los
+    // teléfonos compatibles (eso lo define minSdk).
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // Lo exige flutter_local_notifications (notificaciones del teléfono).
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -46,4 +50,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
