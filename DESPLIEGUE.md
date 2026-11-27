@@ -243,3 +243,55 @@ python manage.py links_wecon importar --archivo links.csv --aplicar
 ```
 
 O edítalos uno por uno desde el panel, en el botón del lápiz de cada fila.
+
+---
+
+## 8. Tareas diarias: recordatorios, reportes y avisos de mantención
+
+Un solo comando hace todo lo automático del día:
+
+- **Recordatorios de carga:** al cliente que no cargó su consumo a tiempo, y
+  aviso al administrador si el atraso sigue.
+- **Reportes automáticos** mensuales o trimestrales.
+- **Avisos de mantención:** correo al cliente, con copia a los
+  administradores, cuando faltan 30 y 7 días, y cada semana mientras esté
+  vencida.
+
+Las reglas y los correos de los administradores se ajustan en
+**Panel → Configuración**. Cada envío queda registrado, así que nunca se repite.
+
+### Requisitos en el `.env` del servidor
+
+```bash
+EMAIL_HOST=smtp.tu-proveedor.cl      # sin esto los correos solo se imprimen
+EMAIL_PUERTO=587
+EMAIL_USUARIO=avisos@ematel.cl
+EMAIL_PASSWORD=...
+EMAIL_REMITENTE=avisos@ematel.cl
+DJANGO_SITIO_URL=http://82.25.79.89  # para los enlaces de los correos
+```
+
+### Probar antes de activarlo
+
+```bash
+cd /var/www/ematel_site/app && source .venv/bin/activate
+python manage.py tareas_diarias --simular   # lista qué enviaría, no envía nada
+```
+
+Revisa la lista: el primer día salen de una vez los avisos de todas las
+mantenciones que ya estén vencidas.
+
+### Programarlo todos los días a las 8:00
+
+```bash
+crontab -e
+```
+
+Agrega esta línea:
+
+```cron
+0 8 * * * cd /var/www/ematel_site/app && .venv/bin/python manage.py tareas_diarias >> /var/log/ematel_tareas.log 2>&1
+```
+
+Si un día falla el correo, el aviso no se registra y se reintenta al día
+siguiente.

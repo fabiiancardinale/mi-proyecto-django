@@ -3,7 +3,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 
-from .models import GasConsumption, Profile, User
+from .models import AvisoMantencion, GasConsumption, Profile, User
 
 PERFIL_FIELDSETS = (
     ("Sitio", {"fields": ("location", "external_id", "manager_name", "phone", "address", "link")}),
@@ -44,3 +44,19 @@ class GasConsumptionAdmin(admin.ModelAdmin):
     list_filter = ("year", "month")
     search_fields = ("user__username", "user__email")
     ordering = ("-year", "user__username")
+
+
+@admin.register(AvisoMantencion)
+class AvisoMantencionAdmin(admin.ModelAdmin):
+    """Historial de avisos enviados (solo lectura)."""
+
+    list_display = ("profile", "tipo", "fecha_mantencion", "dia", "destinatarios")
+    list_filter = ("tipo",)
+    search_fields = ("profile__user__username", "profile__location", "destinatarios")
+    date_hierarchy = "dia"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

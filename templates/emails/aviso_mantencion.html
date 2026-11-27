@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<body style="margin:0;padding:0;background:#f3f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f1a2e">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f5f9;padding:24px 12px">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e3e8ef;border-radius:12px">
+        <tr><td style="background:#0f1a2e;border-radius:12px 12px 0 0;padding:18px 24px">
+          <span style="color:#ffffff;font-size:18px;font-weight:bold;letter-spacing:2px">EMATEL</span>
+          <span style="color:#8494ad;font-size:13px;padding-left:8px">Monitoreo de calderas</span>
+        </td></tr>
+        <tr><td style="padding:24px">
+          {% if vencida %}
+            <p style="margin:0 0 16px;display:inline-block;background:#fdeaea;color:#d23b3b;font-size:13px;font-weight:bold;padding:4px 10px;border-radius:99px">Mantención vencida</p>
+          {% else %}
+            <p style="margin:0 0 16px;display:inline-block;background:#fff3df;color:#c86a04;font-size:13px;font-weight:bold;padding:4px 10px;border-radius:99px">{% if dias == 0 %}Mantención hoy{% else %}Faltan {{ dias }} día{{ dias|pluralize }}{% endif %}</p>
+          {% endif %}
+          <p style="margin:0 0 12px;font-size:15px">Hola {{ nombre }}:</p>
+          <p style="margin:0 0 16px;font-size:15px;line-height:1.5">
+            {% if vencida %}
+              La mantención de la caldera de <strong>{{ sitio }}</strong> venció el
+              <strong>{{ fecha|date:"d/m/Y" }}</strong> (hace {{ dias_atraso }} día{{ dias_atraso|pluralize }}).
+              Le recomendamos agendarla lo antes posible para mantener el equipo seguro y eficiente.
+            {% else %}
+              Le recordamos que la próxima mantención de la caldera de <strong>{{ sitio }}</strong> es el
+              <strong>{{ fecha|date:"d/m/Y" }}</strong>{% if dias == 0 %}, hoy{% else %}, en {{ dias }} día{{ dias|pluralize }}{% endif %}.
+            {% endif %}
+          </p>
+          <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px;width:100%;background:#f8fafc;border:1px solid #eef1f5;border-radius:8px">
+            <tr><td style="padding:10px 14px;font-size:13px;color:#66748a">Sitio</td><td style="padding:10px 14px;font-size:14px">{{ sitio }}</td></tr>
+            {% if perfil.address %}<tr><td style="padding:10px 14px;font-size:13px;color:#66748a">Dirección</td><td style="padding:10px 14px;font-size:14px">{{ perfil.address }}</td></tr>{% endif %}
+            <tr><td style="padding:10px 14px;font-size:13px;color:#66748a">Fecha</td><td style="padding:10px 14px;font-size:14px">{{ fecha|date:"d/m/Y" }}</td></tr>
+            {% if perfil.last_maintenance %}<tr><td style="padding:10px 14px;font-size:13px;color:#66748a">Última mantención</td><td style="padding:10px 14px;font-size:14px">{{ perfil.last_maintenance|date:"d/m/Y" }}</td></tr>{% endif %}
+          </table>
+          <p style="margin:0 0 20px;font-size:14px;line-height:1.5">Para coordinar la visita, responda este correo o contacte a EMATEL.</p>
+          {% if url_panel %}
+            <a href="{{ url_panel }}" style="display:inline-block;background:#0b6bcb;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold;padding:11px 18px;border-radius:8px">Ver mi panel</a>
+          {% endif %}
+        </td></tr>
+        <tr><td style="padding:14px 24px;border-top:1px solid #eef1f5;font-size:12px;color:#98a3b5">
+          EMATEL · Sistemas de Automatización, Ingeniería y Proyectos · Este es un aviso automático.
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

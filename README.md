@@ -193,6 +193,17 @@ duplica ni rompe datos.
 
 ---
 
+## Avisos de mantención por correo
+
+`python manage.py tareas_diarias` envía, entre otras cosas, un correo al
+cliente (con copia a los administradores de Panel → Configuración) cuando a
+su mantención le faltan 30 y 7 días, y cada semana mientras esté vencida.
+Solo los avisos de mantención: `python manage.py enviar_avisos_mantencion`.
+Ambos aceptan `--simular`. En el servidor se programa con cron una vez al
+día: ver la sección 8 de [DESPLIEGUE.md](DESPLIEGUE.md).
+
+---
+
 ## Despliegue en el VPS
 
 ```bash
@@ -270,7 +281,7 @@ autocontenidas y seguir funcionando aunque el código de la app cambie.
 python manage.py test accounts
 ```
 
-86 pruebas que cubren la normalización de meses, el alta de consumo sin
+109 pruebas que cubren la normalización de meses, el alta de consumo sin
 duplicados, los permisos por rol, la edición del link desde la interfaz y la
 generación de reportes.
 

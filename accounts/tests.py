@@ -2062,3 +2062,135 @@ class ReportePdfAntesDespuesTest(TestCase):
         self.assertEqual(reports._pesos(6445906), "$6.445.906")
         self.assertEqual(reports._pct(-25.8), "−25,8%")
         self.assertEqual(reports._pct(None), "—")
+
+class AvisosMantencionTest(TestCase):
+    """Correos automáticos de mantención (comando enviar_avisos_mantencion)."""
+
+    HOY = datetime.date(2026, 12, 1)
+
+    def setUp(self):
+        from django.core import mail
+        self.mail = mail
+        self.admin = User.objects.create_user("jefe", "jefe@ematel.cl", "clave-segura-3", role="admin")
+        self.cliente = User.objects.create_user("hotel", "hotel@cliente.cl", "clave-segura-1", role="user")
+        self.perfil = self.cliente.profile
+        self.perfil.location = "Hotel Central"
+        self.perfil.save()
+
+    def _fecha(self, dias):
+        self.perfil.refresh_from_db()
+        self.perfil.next_maintenance = self.HOY + datetime.timedelta(days=dias)
+        self.perfil.save()
+
+    def _correr(self, dia=None, **opciones):
+        from io import StringIO
+        from django.core.management import call_command
+        salida = StringIO()
+        fecha = (dia or self.HOY).isoformat()
+        call_command("enviar_avisos_mantencion", fecha=fecha, stdout=salida, **opciones)
+        return salida.getvalue()
+
+    def _avisos(self):
+        from .models import AvisoMantencion
+        return list(AvisoMantencion.objects.order_by("dia", "enviado_en").values_list("tipo", flat=True))
+
+    def test_aviso_30_dias_al_cliente_con_copia_al_admin(self):
+        self._fecha(30)
+        self._correr()
+        self.assertEqual(len(self.mail.outbox), 1)
+        correo = self.mail.outbox[0]
+        self.assertEqual(correo.to, ["hotel@cliente.cl"])
+        self.assertEqual(correo.cc, ["jefe@ematel.cl"])
+        self.assertIn("30 días", correo.subject)
+        self.assertIn("Hotel Central", correo.subject)
+        self.assertIn("31/12/2026", correo.body)
+        self.assertEqual(correo.alternatives[0][1], "text/html")
+        self.assertEqual(self._avisos(), ["30d"])
+
+    def test_no_repite_el_mismo_aviso(self):
+        self._fecha(20)
+        self._correr()
+        self._correr()
+        self._correr(self.HOY + datetime.timedelta(days=5))
+        self.assertEqual(len(self.mail.outbox), 1)
+
+    def test_ciclo_completo_30_7_y_vencida_semanal(self):
+        self._fecha(30)
+        dias = [0, 1, 23, 24, 31, 33, 38, 45]  # días desde HOY en que corre el comando
+        for d in dias:
+            self._correr(self.HOY + datetime.timedelta(days=d))
+        # 30d el día 0, 7d el día 23, vencida el día 31 y otra vez el día 38 y el 45
+        self.assertEqual(self._avisos(), ["30d", "7d", "vencida", "vencida", "vencida"])
+
+    def test_si_el_comando_no_corrio_envia_solo_el_que_corresponde(self):
+        self._fecha(3)  # nunca se envió el de 30 días
+        self._correr()
+        self.assertEqual(self._avisos(), ["7d"])
+
+    def test_nueva_mantencion_empieza_un_ciclo_nuevo(self):
+        self._fecha(-2)
+        self._correr()
+        self.perfil.last_maintenance = self.HOY
+        self.perfil.next_maintenance = None  # se recalcula: un año después
+        self.perfil.save()
+        self._correr()
+        self._correr(datetime.date(2027, 11, 15))
+        self.assertEqual(self._avisos(), ["vencida", "30d"])
+
+    def test_simular_no_envia_ni_registra(self):
+        self._fecha(7)
+        salida = self._correr(simular=True)
+        self.assertIn("Se enviaría: Faltan 7 días · hotel", salida)
+        self.assertEqual(self.mail.outbox, [])
+        self.assertEqual(self._avisos(), [])
+
+    def test_ignora_inactivos_admins_lejanos_y_sin_fecha(self):
+        self._fecha(60)
+        otro = User.objects.create_user("inactivo", "i@c.cl", "clave-segura-4", is_active=False)
+        otro.profile.next_maintenance = self.HOY
+        otro.profile.save()
+        self.admin.profile.next_maintenance = self.HOY
+        self.admin.profile.save()
+        User.objects.create_user("sinfecha", "s@c.cl", "clave-segura-5")
+        self._correr()
+        self.assertEqual(self.mail.outbox, [])
+
+    def test_sin_correo_del_cliente_avisa_a_ematel(self):
+        self.cliente.email = ""
+        self.cliente.save()
+        self.perfil.report_email = ""
+        self._fecha(5)
+        Profile.objects.filter(pk=self.perfil.pk).update(report_email="")
+        self._correr()
+        self.assertEqual(self.mail.outbox[0].to, ["jefe@ematel.cl"])
+        self.assertEqual(self.mail.outbox[0].cc, [])
+
+    def test_copia_a_los_correos_de_configuracion(self):
+        from .models import ConfiguracionAvisos
+        config = ConfiguracionAvisos.actual()
+        config.correos_admin = "tecnicos@ematel.cl"
+        config.save()
+        self._fecha(5)
+        self._correr()
+        self.assertEqual(self.mail.outbox[0].cc, ["tecnicos@ematel.cl"])
+
+    def test_tareas_diarias_incluye_los_avisos(self):
+        from io import StringIO
+        from django.core.management import call_command
+        self._fecha(5)
+        salida = StringIO()
+        call_command("tareas_diarias", fecha=self.HOY.isoformat(), stdout=salida)
+        self.assertIn("aviso de mantención a hotel: Faltan 7 días", salida.getvalue())
+        self.assertEqual(self._avisos(), ["7d"])
+
+    def test_usa_el_correo_de_reportes_si_existe(self):
+        Profile.objects.filter(pk=self.perfil.pk).update(report_email="mantencion@hotel.cl")
+        self._fecha(5)
+        self._correr()
+        self.assertEqual(self.mail.outbox[0].to, ["mantencion@hotel.cl"])
+
+    def test_fecha_invalida(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        with self.assertRaises(CommandError):
+            call_command("enviar_avisos_mantencion", fecha="01-12-2026")

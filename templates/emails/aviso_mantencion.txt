@@ -1,0 +1,11 @@
+Hola {{ nombre }}:
+
+{% if vencida %}La mantención de la caldera de {{ sitio }} venció el {{ fecha|date:"d/m/Y" }} (hace {{ dias_atraso }} día{{ dias_atraso|pluralize }}).
+Le recomendamos agendarla lo antes posible para mantener el equipo seguro y eficiente.{% else %}Le recordamos que la próxima mantención de la caldera de {{ sitio }} es el {{ fecha|date:"d/m/Y" }}{% if dias == 0 %}, hoy{% else %}, en {{ dias }} día{{ dias|pluralize }}{% endif %}.{% endif %}
+
+Para coordinar la visita, responda este correo o contacte a EMATEL.
+{% if url_panel %}
+Ver su panel: {{ url_panel }}
+{% endif %}
+EMATEL · Sistemas de Automatización, Ingeniería y Proyectos
+Este es un aviso automático.

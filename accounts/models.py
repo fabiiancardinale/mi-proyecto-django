@@ -352,3 +352,34 @@ class ReporteEnviado(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user.username} · {self.periodo or 'manual'} · {self.destino}"
+
+class AvisoMantencion(models.Model):
+    """Registro de cada correo de aviso de mantención enviado.
+
+    Sirve para no repetir avisos: cada tipo se envía una vez por fecha de
+    mantención (el de vencida, una vez por semana). Al registrar una nueva
+    mantención cambia la fecha y empieza un ciclo nuevo.
+    """
+
+    class Tipo(models.TextChoices):
+        TREINTA_DIAS = "30d", "Faltan 30 días"
+        SIETE_DIAS = "7d", "Faltan 7 días"
+        VENCIDA = "vencida", "Mantención vencida"
+
+    profile = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="avisos", verbose_name="Cliente"
+    )
+    tipo = models.CharField("Tipo", max_length=10, choices=Tipo.choices)
+    fecha_mantencion = models.DateField("Fecha de la mantención")
+    dia = models.DateField("Día del aviso", default=timezone.localdate)
+    enviado_en = models.DateTimeField("Enviado", default=timezone.now)
+    destinatarios = models.TextField("Destinatarios", blank=True)
+
+    class Meta:
+        ordering = ["-dia", "-enviado_en"]
+        verbose_name = "Aviso de mantención"
+        verbose_name_plural = "Avisos de mantención"
+        indexes = [models.Index(fields=["profile", "fecha_mantencion"])]
+
+    def __str__(self) -> str:
+        return f"{self.profile.user.username} · {self.get_tipo_display()} · {self.fecha_mantencion:%d/%m/%Y}"
