@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import calendar
+import os
+import uuid
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
@@ -102,6 +104,9 @@ class Profile(models.Model):
     )
     report_email = models.EmailField("Email para reportes", blank=True)
 
+    # Recordatorios por correo cuando el cliente no carga su consumo a tiempo.
+    recordatorios_activos = models.BooleanField("Recordatorios por correo", default=True)
+
     class Meta:
         verbose_name = "Perfil"
         verbose_name_plural = "Perfiles"
@@ -128,6 +133,15 @@ class Profile(models.Model):
 
     def __str__(self) -> str:
         return f"Perfil de {self.user.username}"
+
+
+# ---------------------------------------------------------------------------
+def ruta_boleta(instancia, nombre: str) -> str:
+    """boletas/<usuario>/<año>-<mes>-<azar>.<ext>: sin el nombre original,
+    que puede traer datos personales o caracteres raros."""
+    extension = os.path.splitext(nombre)[1].lower()[:6]
+    c = instancia.consumo
+    return f"boletas/{c.user_id}/{c.year}-{c.month}-{uuid.uuid4().hex[:10]}{extension}"
 
 
 # ---------------------------------------------------------------------------
@@ -184,6 +198,11 @@ class GasConsumption(models.Model):
     dias = models.PositiveSmallIntegerField("Días facturados", null=True, blank=True)
     archivo_fuente = models.CharField("Archivo de la boleta", max_length=200, blank=True)
 
+    # Cuándo se cargó el mes por primera vez: con esto se calcula la fecha
+    # habitual de carga de cada cliente para los recordatorios.
+    creado = models.DateTimeField("Cargado el", null=True, blank=True, editable=False)
+    actualizado = models.DateTimeField("Actualizado el", auto_now=True, null=True)
+
     class Meta:
         verbose_name = "Consumo"
         verbose_name_plural = "Consumos"
@@ -214,3 +233,48 @@ class GasConsumption(models.Model):
     def __str__(self) -> str:
         dia = f"-{self.day:02d}" if self.day else ""
         return f"{self.user.username} · {self.month}{dia} {self.year}"
+
+
+# ---------------------------------------------------------------------------
+class ArchivoBoleta(models.Model):
+    """Boleta de un mes (PDF o foto) guardada como respaldo. Un mes puede
+    tener varias: páginas, frente y reverso, o boletas de gas y agua.
+    No es pública: se sirve por una vista que revisa permisos."""
+
+    consumo = models.ForeignKey(GasConsumption, on_delete=models.CASCADE, related_name="archivos")
+    archivo = models.FileField("Archivo", upload_to=ruta_boleta, max_length=255)
+    subido = models.DateTimeField("Subido", default=timezone.now)
+
+    class Meta:
+        verbose_name = "Boleta adjunta"
+        verbose_name_plural = "Boletas adjuntas"
+        ordering = ["subido", "id"]
+
+    def __str__(self) -> str:
+        return f"Boleta {self.pk} de {self.consumo}"
+
+
+# ---------------------------------------------------------------------------
+class RecordatorioEnviado(models.Model):
+    """Registro de cada aviso enviado, para no repetirlos ni saturar."""
+
+    class Tipo(models.TextChoices):
+        CLIENTE = "cliente", "Al cliente"
+        ADMIN = "admin", "Al administrador"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="recordatorios"
+    )
+    year = models.PositiveIntegerField("Año")
+    month = models.CharField("Mes", max_length=10, choices=months.CHOICES)
+    tipo = models.CharField(max_length=10, choices=Tipo.choices)
+    enviado = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "Recordatorio enviado"
+        verbose_name_plural = "Recordatorios enviados"
+        ordering = ["-enviado"]
+        indexes = [models.Index(fields=["user", "year", "month"], name="recordatorio_mes_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.user.username} · {self.month} {self.year} · {self.tipo}"

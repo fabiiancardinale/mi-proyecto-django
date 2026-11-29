@@ -108,5 +108,24 @@
     mostrar(location.hash.slice(1), false);
   });
 
+  /* ------------- Formularios pequeños (boletas en la tabla) ------------
+     .js-subir-boleta: se envía apenas se elige el archivo.
+     form[data-confirmar]: pide confirmación antes de enviar. */
+  document.querySelectorAll('.js-subir-boleta input[type=file]').forEach((entrada) => {
+    entrada.addEventListener('change', () => {
+      if (!entrada.files.length) return;
+      if (Array.from(entrada.files).some((f) => f.size > 10 * 1024 * 1024)) {
+        alert('La boleta pesa más de 10 MB.');
+        entrada.value = '';
+        return;
+      }
+      entrada.closest('label').classList.add('is-loading');
+      entrada.form.submit();
+    });
+  });
+  document.querySelectorAll('form[data-confirmar]').forEach((f) => {
+    f.addEventListener('submit', (e) => { if (!confirm(f.dataset.confirmar)) e.preventDefault(); });
+  });
+
   window.EMATEL = { csrf, postJSON, leerJSON, abrirModal, cerrarModal };
 })();

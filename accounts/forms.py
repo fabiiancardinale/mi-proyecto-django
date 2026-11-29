@@ -100,7 +100,7 @@ class ProfileForm(_BaseProfileForm):
         model = Profile
         fields = (
             "location", "external_id", "manager_name", "phone", "address", "link",
-            "fecha_puesta_marcha",
+            "fecha_puesta_marcha", "recordatorios_activos",
             "last_maintenance", "next_maintenance", "maintenance_interval_months",
         )
         labels = {
@@ -163,7 +163,7 @@ class ProfilePanelForm(_BaseProfileForm):
         model = Profile
         fields = (
             "location", "external_id", "manager_name", "phone", "address", "link",
-            "fecha_puesta_marcha",
+            "fecha_puesta_marcha", "recordatorios_activos",
         )
         labels = {
             "location": "Ubicación",
@@ -173,6 +173,7 @@ class ProfilePanelForm(_BaseProfileForm):
             "address": "Dirección",
             "link": "Link del equipo (Wecon)",
             "fecha_puesta_marcha": "Puesta en marcha de la caldera",
+            "recordatorios_activos": "Recordatorios por correo",
         }
         widgets = {
             "phone": forms.TextInput(attrs={"placeholder": "+56 9 1234 5678"}),
@@ -198,7 +199,7 @@ class PreferenciasReporteForm(forms.ModelForm):
 
     class Meta:
         model = Profile
-        fields = ("report_frequency", "report_format", "report_email")
+        fields = ("report_frequency", "report_format", "report_email", "recordatorios_activos")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

@@ -141,6 +141,8 @@ def registrar_consumo(
         year=int(year),
         month=abreviatura,
         defaults=valores,
+        # La fecha de la primera carga alimenta los recordatorios.
+        create_defaults={**valores, "creado": timezone.now()},
     )
     return registro, creado
 
@@ -264,6 +266,12 @@ class FilaHistorial:
     boleta_numero: str = ""
     periodo_desde: datetime.date | None = None
     periodo_hasta: datetime.date | None = None
+    id: int | None = None
+    boletas: tuple[int, ...] = ()
+
+    @property
+    def tiene_boleta(self) -> bool:
+        return bool(self.boletas)
 
 
 def _variacion(actual, anterior) -> tuple[Decimal | None, float | None]:
@@ -280,7 +288,7 @@ def historial(user) -> list[FilaHistorial]:
     """Registros del usuario, del mas reciente al mas antiguo, con variacion
     contra el mismo mes del año anterior."""
     registros = list(
-        GasConsumption.objects.filter(user=user).order_by("-year", "-id")
+        GasConsumption.objects.filter(user=user).order_by("-year", "-id").prefetch_related("archivos")
     )
 
     # Indice (año, mes) -> registro, para buscar el año anterior en O(1).
@@ -312,6 +320,8 @@ def historial(user) -> list[FilaHistorial]:
             boleta_numero=registro.boleta_numero,
             periodo_desde=registro.periodo_desde,
             periodo_hasta=registro.periodo_hasta,
+            id=registro.pk,
+            boletas=tuple(a.pk for a in registro.archivos.all()),
             diff_water=diff_agua, pct_water=pct_agua,
             diff_gas=diff_gas, pct_gas=pct_gas,
         ))

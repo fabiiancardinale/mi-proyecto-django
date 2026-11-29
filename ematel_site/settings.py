@@ -226,6 +226,14 @@ else:
 
 DEFAULT_FROM_EMAIL = env("EMAIL_REMITENTE", "no-reply@ematel.cl")
 
+# Dirección pública del sitio, para los enlaces de los correos (recordatorios).
+SITIO_URL = env("DJANGO_SITIO_URL", "http://82.25.79.89")
+
+# Lectura automática de boletas con IA (accounts.lector_boletas).
+# Sin clave, la opción "Subir boletas" guarda los archivos pero no los lee.
+ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY", "")
+LECTOR_BOLETAS_MODELO = env("LECTOR_BOLETAS_MODELO", "claude-haiku-5-5")
+
 # =============================
 # DRF + JWT
 # =============================

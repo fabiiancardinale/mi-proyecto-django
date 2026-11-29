@@ -7,6 +7,8 @@ Rutas (prefijo /api/):
   panel/           GET   todo lo que muestra el panel en una sola llamada
   consumption/     GET   registros; POST registra o actualiza un mes
   consumption/importar/  POST  Excel: vista previa o, con confirmar=1, guarda
+  consumption/<id>/boletas/  POST agrega boletas al mes (multipart)
+  boletas/<id>/            GET enlace temporal para verla, DELETE la quita
   admin/..., clientes/...  administración (ver api_admin.py)
   c_series/        GET   serie mensual de un año
 
@@ -16,7 +18,9 @@ pasando ``user_id`` (en la URL para GET, en el cuerpo para POST).
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
 from django.utils import timezone
 
 from rest_framework.decorators import api_view, permission_classes
@@ -24,7 +28,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import importar_excel, months, services
+from . import boletas, importar_excel, lector_boletas, months, services
 from .api_admin import es_admin
 from .api_serializers import GasConsumptionSerializer, MeSerializer
 from .forms import CAMPOS_BOLETA, AdminGasConsumptionForm, GasConsumptionForm
@@ -200,6 +204,8 @@ def panel(request):
             "fecha_puesta_marcha": perfil.fecha_puesta_marcha,
         } if perfil else None,
         "antes_despues": services.antes_despues(usuario),
+        # La app muestra "Subir boletas" solo si la lectura con IA está configurada.
+        "lector_activo": bool(settings.ANTHROPIC_API_KEY),
         "anio": anio,
         "resumen": {clave: _num(valor) for clave, valor in resumen.items()},
         "series": {str(a): s for a, s in services.series_por_anio(usuario).items()},
@@ -213,6 +219,9 @@ def panel(request):
                 "cost": _num(f.cost),
                 "pct_water": f.pct_water,
                 "pct_gas": f.pct_gas,
+                "id": f.id,
+                "tiene_boleta": f.tiene_boleta,
+                "boletas": list(f.boletas),
                 "boleta_numero": f.boleta_numero,
                 "periodo_desde": f.periodo_desde,
                 "periodo_hasta": f.periodo_hasta,
@@ -240,4 +249,54 @@ def importar_consumo(request):
     )
     if estado == 200 and datos.get("ok"):
         datos["mensaje"] = importar_excel.mensaje_resultado(datos)
+    return Response(datos, status=estado)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def boletas_mes(request, pk: int):
+    """Agrega una o más boletas a un mes (multipart, campo ``archivo`` repetible)."""
+    registro = get_object_or_404(GasConsumption.objects.select_related("user"), pk=pk)
+    if not boletas.puede_ver(request.user, registro):
+        return Response({"detail": "No encontrado."}, status=404)
+    try:
+        archivos = boletas.validar_varios(request.FILES.getlist("archivo"))
+        nuevas = [boletas.adjuntar(registro, a) for a in archivos]
+    except boletas.BoletaInvalida as exc:
+        return Response({"errores": {"archivo": [str(exc)]}}, status=400)
+    return Response({"boletas": [b.pk for b in nuevas]}, status=201)
+
+
+@api_view(["GET", "DELETE"])
+@permission_classes([IsAuthenticated])
+def boleta(request, pk: int):
+    """GET: enlace temporal (10 min) para abrir la boleta en el navegador del
+    teléfono. DELETE: la quita."""
+    archivo = boletas.obtener(pk)
+    if not boletas.puede_ver(request.user, archivo.consumo):
+        return Response({"detail": "No encontrado."}, status=404)
+    if request.method == "DELETE":
+        boletas.quitar(archivo)
+        return Response(status=204)
+    ruta = reverse("boleta_firmada", args=[boletas.enlace_firmado(archivo)])
+    return Response({"url": request.build_absolute_uri(ruta)})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def leer_boletas(request):
+    """La IA lee las boletas (multipart, ``archivo`` repetible). No guarda nada."""
+    usuario = _usuario_objetivo(request, request.data.get("user_id"))
+    datos, estado = lector_boletas.procesar_lectura(usuario, request.FILES.getlist("archivo"))
+    return Response(datos, status=estado)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def guardar_boletas(request):
+    """Guarda lo revisado: ``filas`` (JSON), ``modo`` y los mismos archivos."""
+    usuario = _usuario_objetivo(request, request.data.get("user_id"))
+    datos, estado = lector_boletas.procesar_guardado(
+        usuario, request.FILES.getlist("archivo"), request.data.get("filas"), request.data.get("modo")
+    )
     return Response(datos, status=estado)

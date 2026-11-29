@@ -1,9 +1,11 @@
 {% comment %}
-  Modal para registrar consumo, con dos opciones: "Manual" (formulario) y
-  "Cargar Excel" (vista previa y confirmación, ver js/importar_excel.js).
+  Modal para registrar consumo, con tres opciones: "Subir boletas" (la IA las
+  lee, ver js/subir_boletas.js), "Manual" (formulario) y "Cargar Excel" (vista
+  previa y confirmación, ver js/importar_excel.js). Subir boletas aparece
+  solo si la lectura automática está configurada (lector_activo).
   Se abre con <button data-abrir-modal="modalConsumo">.
     {% include "includes/modal_consumo.html" with form=form titulo="..." abierto=bool user_id=cliente.pk %}
-  user_id solo lo pasa el admin, para cargar el Excel en la ficha de ese cliente.
+  user_id solo lo pasa el admin, para cargar en la ficha de ese cliente.
 {% endcomment %}
 <div id="modalConsumo" class="modal" aria-hidden="true" {% if abierto %}data-abierto{% endif %}
      data-importar-url="{% url 'importar_consumo' %}" {% if user_id %}data-user-id="{{ user_id }}"{% endif %}>
@@ -16,13 +18,60 @@
 
     <div class="modal-modos">
       <div class="tabs tabs-full" role="tablist" aria-label="Cómo registrar">
-        <button type="button" class="tab is-active" role="tab" aria-selected="true" data-modo="manual"><i class="fas fa-keyboard"></i> Manual</button>
+        {% if lector_activo %}<button type="button" class="tab {% if inicio_boletas %}is-active{% endif %}" role="tab" aria-selected="{% if inicio_boletas %}true{% else %}false{% endif %}" data-modo="boletas"><i class="fas fa-receipt"></i> Subir boletas</button>{% endif %}
+        <button type="button" class="tab {% if not inicio_boletas %}is-active{% endif %}" role="tab" aria-selected="{% if inicio_boletas %}false{% else %}true{% endif %}" data-modo="manual"><i class="fas fa-keyboard"></i> Manual</button>
         <button type="button" class="tab" role="tab" aria-selected="false" data-modo="excel"><i class="fas fa-file-excel"></i> Cargar Excel</button>
       </div>
     </div>
 
+    {# --------------------------------------------------- Subir boletas #}
+    {% if lector_activo %}
+    <div class="modo-panel" data-modo-panel="boletas" {% if not inicio_boletas %}hidden{% endif %}
+         data-leer-url="{% url 'leer_boletas' %}" data-guardar-url="{% url 'guardar_boletas' %}">
+      <div class="modal-body">
+        <div data-bpaso="elegir">
+          <label class="dropzone" data-bzona>
+            <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" data-bentrada>
+            <i class="fas fa-camera"></i>
+            <strong>Agrega tus boletas</strong>
+            <span class="muted">PDF o fotos. Puedes agregar varias, incluso las páginas de una misma boleta.</span>
+          </label>
+          <ul class="lista-archivos" data-blista></ul>
+          <p class="help">Una IA lee cada boleta y te muestra lo que encontró para que lo revises antes de guardar. Cada archivo queda guardado como respaldo de su mes.</p>
+        </div>
+
+        <div class="importar-cargando" data-bpaso="leyendo" hidden>
+          <i class="fas fa-wand-magic-sparkles fa-beat-fade"></i>
+          <strong>Leyendo tus boletas…</strong>
+          <span class="muted">Puede tardar unos segundos.</span>
+        </div>
+
+        <div data-bpaso="revisar" hidden>
+          <p class="help">Revisa lo que se leyó y corrige si algo no cuadra. Los datos marcados en amarillo conviene revisarlos.</p>
+          <div class="alert alert-warning" data-bnoleidos hidden><i class="fas fa-triangle-exclamation"></i><div></div></div>
+          <fieldset class="importar-pregunta" data-bpregunta hidden>
+            <legend data-bpregunta-texto></legend>
+            <label class="opcion"><input type="radio" name="modo_boletas" value="solo_nuevos" checked>
+              <span><strong>Cargar solo los meses vacíos</strong><span class="muted">Los meses ya cargados conservan sus datos; solo se les adjunta la boleta.</span></span></label>
+            <label class="opcion"><input type="radio" name="modo_boletas" value="reemplazar">
+              <span><strong>Actualizar con lo que dicen las boletas</strong><span class="muted">Los datos leídos reemplazan a los cargados en esos meses.</span></span></label>
+          </fieldset>
+          <div class="lectura-filas" data-bfilas></div>
+        </div>
+
+        <div class="alert alert-error" data-berror hidden><i class="fas fa-circle-exclamation"></i><div></div></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn ml-auto-sm" data-bvolver hidden><i class="fas fa-arrow-left"></i> Volver</button>
+        <button type="button" class="btn" data-cerrar>Cancelar</button>
+        <button type="button" class="btn btn-primary" data-bleer disabled><i class="fas fa-wand-magic-sparkles"></i> <span>Leer boletas</span></button>
+        <button type="button" class="btn btn-primary" data-bguardar hidden><i class="fas fa-check"></i> <span>Guardar</span></button>
+      </div>
+    </div>
+    {% endif %}
+
     {# ------------------------------------------------------------ Manual #}
-    <div class="modo-panel" data-modo-panel="manual">
+    <div class="modo-panel" data-modo-panel="manual" {% if inicio_boletas %}hidden{% endif %}>
       <form method="post" id="formConsumo" class="modal-body" novalidate>
         {% csrf_token %}
         <p class="help">Si el mes ya existe, solo cambian los campos que completes.</p>

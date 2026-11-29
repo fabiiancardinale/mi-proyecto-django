@@ -14,6 +14,7 @@
     const frecuencia = document.getElementById('rep-frecuencia');
     const formato = document.getElementById('rep-formato');
     const email = document.getElementById('rep-email');
+    const recordatorios = document.getElementById('rep-recordatorios');
     const estado = document.getElementById('rep-estado');
     const descargar = document.getElementById('rep-descargar');
     const enviar = document.getElementById('rep-enviar');
@@ -39,6 +40,7 @@
           report_frequency: frecuencia.value,
           report_format: formato.value,
           report_email: email.value,
+          recordatorios_activos: recordatorios ? recordatorios.checked : undefined,
         });
         avisar(r.ok ? 'Preferencias guardadas' : 'Revisa el email ingresado', !r.ok);
       } catch {
@@ -49,6 +51,7 @@
     frecuencia.addEventListener('change', guardar);
     formato.addEventListener('change', () => { actualizarDescarga(); guardar(); });
     email.addEventListener('change', guardar);
+    if (recordatorios) recordatorios.addEventListener('change', guardar);
 
     enviar.addEventListener('click', async () => {
       const original = enviar.innerHTML;

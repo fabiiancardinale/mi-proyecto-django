@@ -65,6 +65,7 @@ def ficha(u: User) -> dict:
         "days_to_next_maintenance": p.days_to_next_maintenance if p else None,
         "maintenance_interval_months": p.maintenance_interval_months if p else 12,
         "fecha_puesta_marcha": _iso(p.fecha_puesta_marcha) if p else None,
+        "recordatorios_activos": p.recordatorios_activos if p else True,
     }
 
 
@@ -80,7 +81,7 @@ CAMPOS_USUARIO = ("username", "email", "role", "is_active")
 CAMPOS_PERFIL = (
     "location", "external_id", "manager_name", "phone", "address", "link",
     "last_maintenance", "next_maintenance", "maintenance_interval_months",
-    "fecha_puesta_marcha",
+    "fecha_puesta_marcha", "recordatorios_activos",
 )
 
 

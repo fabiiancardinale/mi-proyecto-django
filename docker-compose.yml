@@ -32,6 +32,11 @@ services:
 
   web:
     build: .
+    # Claves de servicios externos para probar en local (ANTHROPIC_API_KEY).
+    # El archivo no se sube a git; si no existe, se ignora.
+    env_file:
+      - path: .env.local
+        required: false
     command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
     environment:
       DJANGO_SECRET_KEY: solo-para-desarrollo-local-no-usar-en-produccion

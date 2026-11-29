@@ -79,6 +79,8 @@
         <div class="card-head"><div><h2><i class="fas fa-screwdriver-wrench"></i> Mantenciones</h2></div></div>
         <table class="kv-table">
           <tr><th>Puesta en marcha</th><td>{{ perfil.fecha_puesta_marcha|date:"d/m/Y"|default:"—" }}</td></tr>
+          <tr><th>Próxima carga</th><td>{% if pendiente %}{{ pendiente.esperado|date:"d/m/Y" }} <span class="muted">· {{ pendiente.etiqueta|lower }}</span>{% else %}—{% endif %}</td></tr>
+          <tr><th>Recordatorios</th><td>{% if perfil.recordatorios_activos %}<span class="badge badge-ok">Activados</span>{% else %}<span class="badge">Desactivados</span>{% endif %}</td></tr>
           <tr><th>Última</th><td>{{ perfil.last_maintenance|date:"d/m/Y"|default:"—" }}</td></tr>
           <tr><th>Próxima</th><td>
             {% if perfil.next_maintenance %}
@@ -122,4 +124,5 @@
 <script src="{% static 'js/antes_despues.js' %}"></script>
 <script src="{% static 'js/clientes.js' %}"></script>
 <script src="{% static 'js/importar_excel.js' %}"></script>
+<script src="{% static 'js/subir_boletas.js' %}"></script>
 {% endblock %}

@@ -125,6 +125,8 @@ class FilaHistorial {
     this.boleta = '',
     this.desde,
     this.hasta,
+    this.id,
+    this.boletas = const [],
   });
 
   final int anio;
@@ -138,6 +140,10 @@ class FilaHistorial {
   final String boleta;
   final DateTime? desde;
   final DateTime? hasta;
+  final int? id;
+  final List<int> boletas;
+
+  bool get tieneBoleta => boletas.isNotEmpty;
 
   factory FilaHistorial.desdeJson(Map<String, dynamic> j) => FilaHistorial(
         anio: j['year'] as int,
@@ -151,6 +157,8 @@ class FilaHistorial {
         boleta: (j['boleta_numero'] as String?) ?? '',
         desde: _f(j['periodo_desde']),
         hasta: _f(j['periodo_hasta']),
+        id: j['id'] as int?,
+        boletas: ((j['boletas'] ?? const []) as List).cast<int>(),
       );
 }
 
@@ -163,6 +171,7 @@ class Panel {
     required this.series,
     required this.historial,
     this.antesDespues,
+    this.lectorActivo = false,
   });
 
   final Usuario usuario;
@@ -172,6 +181,9 @@ class Panel {
   final Map<int, Serie> series;
   final List<FilaHistorial> historial;
   final AntesDespues? antesDespues;
+
+  /// El servidor tiene configurada la lectura de boletas con IA.
+  final bool lectorActivo;
 
   /// Años con datos, del más reciente al más antiguo.
   List<int> get anios => series.keys.toList()..sort((a, b) => b.compareTo(a));
@@ -190,6 +202,7 @@ class Panel {
         antesDespues: j['antes_despues'] == null
             ? null
             : AntesDespues.desdeJson(j['antes_despues'] as Map<String, dynamic>),
+        lectorActivo: (j['lector_activo'] ?? false) as bool,
       );
 }
 
@@ -215,6 +228,7 @@ class FichaCliente {
     required this.diasParaMantencion,
     required this.intervaloMeses,
     this.fechaPuestaMarcha,
+    this.recordatoriosActivos = true,
   });
 
   final int id;
@@ -238,6 +252,7 @@ class FichaCliente {
 
   /// Puesta en marcha de la caldera: separa el "antes" del "después".
   final DateTime? fechaPuestaMarcha;
+  final bool recordatoriosActivos;
 
   bool get tieneLink => link.isNotEmpty;
 
@@ -261,6 +276,7 @@ class FichaCliente {
         diasParaMantencion: j['days_to_next_maintenance'] as int?,
         intervaloMeses: (j['maintenance_interval_months'] ?? 12) as int,
         fechaPuestaMarcha: _f(j['fecha_puesta_marcha']),
+        recordatoriosActivos: (j['recordatorios_activos'] ?? true) as bool,
       );
 }
 

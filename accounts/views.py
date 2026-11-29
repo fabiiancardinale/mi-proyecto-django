@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from functools import wraps
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
@@ -26,7 +27,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import importar_excel, months, reports, services
+from . import boletas, importar_excel, lector_boletas, months, recordatorios, reports, services
 from .forms import (
     AdminCreateUserForm,
     AdminEditUserForm,
@@ -168,6 +169,7 @@ def _ficha_usuario(u: User) -> dict:
         "next_maintenance": fecha(perfil.next_maintenance) if perfil else "",
         "maintenance_interval_months": perfil.maintenance_interval_months if perfil else None,
         "fecha_puesta_marcha": fecha(perfil.fecha_puesta_marcha, "%Y-%m-%d") if perfil else "",
+        "recordatorios_activos": perfil.recordatorios_activos if perfil else True,
         "edit_url": reverse("usuario_editar", args=[u.id]),
     }
 
@@ -202,6 +204,13 @@ def admin_consumo(request: HttpRequest) -> HttpResponse:
     if pk:
         return redirect("usuario_detalle", pk=pk)
     return redirect("usuarios_lista")
+
+
+def _contexto_lector(form) -> dict:
+    """Si "Subir boletas" está disponible y si el modal parte en esa opción
+    (no, si vuelve con errores del formulario manual)."""
+    activo = bool(settings.ANTHROPIC_API_KEY)
+    return {"lector_activo": activo, "inicio_boletas": activo and not form.errors}
 
 
 @admin_required
@@ -243,6 +252,8 @@ def usuario_detalle(request: HttpRequest, pk: int) -> HttpResponse:
         "form": form,
         "r": services.resumen_cliente(cliente, hoy),
         "antes_despues": services.antes_despues(cliente),
+        **_contexto_lector(form),
+        "pendiente": recordatorios.pendiente(cliente),
         "series": services.series_por_anio(cliente),
         "rows": filas,
         "years_in_rows": sorted({f.year for f in filas}, reverse=True),
@@ -336,6 +347,8 @@ def user_dashboard(request: HttpRequest) -> HttpResponse:
         "form": form,
         "r": services.resumen_cliente(usuario),
         "antes_despues": services.antes_despues(usuario),
+        **_contexto_lector(form),
+        "pendiente": recordatorios.pendiente(usuario),
         "rows": filas,
         "years_in_rows": services.anios_disponibles(usuario),
         "series": services.series_por_anio(usuario),
@@ -381,6 +394,102 @@ def plantilla_consumo(request: HttpRequest) -> HttpResponse:
     )
     respuesta["Content-Disposition"] = 'attachment; filename="plantilla_consumos_ematel.xlsx"'
     return respuesta
+
+# =============================================================================
+# Boletas adjuntas
+# =============================================================================
+def _registro_visible(request: HttpRequest, pk: int) -> GasConsumption:
+    """El mes pedido, si es del usuario o si quien pide es administrador."""
+    registro = get_object_or_404(GasConsumption.objects.select_related("user"), pk=pk)
+    if not boletas.puede_ver(request.user, registro):
+        raise Http404
+    return registro
+
+
+def _boleta_visible(request: HttpRequest, pk: int):
+    boleta = boletas.obtener(pk)
+    if not boletas.puede_ver(request.user, boleta.consumo):
+        raise Http404
+    return boleta
+
+
+def _volver_a_registros(request: HttpRequest, registro: GasConsumption):
+    if request.user.is_admin() and registro.user_id != request.user.id:
+        return redirect(reverse("usuario_detalle", args=[registro.user_id]) + "#registros")
+    return redirect(reverse("user_dashboard") + "#registros")
+
+
+@user_required
+def ver_boleta(request: HttpRequest, pk: int) -> HttpResponse:
+    """Muestra una boleta en el navegador (o la descarga con ?descargar=1)."""
+    boleta = _boleta_visible(request, pk)
+    return boletas.respuesta(boleta, descargar=request.GET.get("descargar") == "1")
+
+
+@user_required
+@require_POST
+def subir_boleta(request: HttpRequest, pk: int) -> HttpResponse:
+    """Agrega una o más boletas a un mes desde la tabla de registros."""
+    registro = _registro_visible(request, pk)
+    try:
+        archivos = boletas.validar_varios(request.FILES.getlist("archivo"))
+        for archivo in archivos:
+            boletas.adjuntar(registro, archivo)
+    except boletas.BoletaInvalida as exc:
+        messages.error(request, str(exc))
+    else:
+        n = len(archivos)
+        messages.success(
+            request,
+            f"{'Boleta guardada' if n == 1 else f'{n} boletas guardadas'} en {registro.month_label} {registro.year}.",
+        )
+    return _volver_a_registros(request, registro)
+
+
+@user_required
+@require_POST
+def quitar_boleta(request: HttpRequest, pk: int) -> HttpResponse:
+    boleta = _boleta_visible(request, pk)
+    registro = boleta.consumo
+    boletas.quitar(boleta)
+    messages.success(request, f"Se quitó una boleta de {registro.month_label} {registro.year}.")
+    return _volver_a_registros(request, registro)
+
+
+def _usuario_destino(request: HttpRequest) -> User:
+    """El propio usuario o, si es admin y lo indica, el cliente de la ficha."""
+    pk = _entero_o_none(request.POST.get("user_id"))
+    if pk and request.user.is_admin():
+        return get_object_or_404(User, pk=pk)
+    return request.user
+
+
+@user_required
+@require_POST
+def leer_boletas(request: HttpRequest) -> JsonResponse:
+    """Paso 1 de "Subir boletas": la IA lee los archivos. No guarda nada."""
+    datos, estado = lector_boletas.procesar_lectura(_usuario_destino(request), request.FILES.getlist("archivo"))
+    return JsonResponse(datos, status=estado)
+
+
+@user_required
+@require_POST
+def guardar_boletas(request: HttpRequest) -> JsonResponse:
+    """Paso 2: guarda los meses revisados y adjunta cada archivo a su mes."""
+    datos, estado = lector_boletas.procesar_guardado(
+        _usuario_destino(request),
+        request.FILES.getlist("archivo"),
+        request.POST.get("filas"),
+        request.POST.get("modo"),
+    )
+    if estado == 200:
+        messages.success(request, datos["mensaje"])
+    return JsonResponse(datos, status=estado)
+
+
+def boleta_firmada(request: HttpRequest, token: str) -> HttpResponse:
+    """Enlace temporal que usa la app para abrir la boleta en el navegador."""
+    return boletas.respuesta(boletas.desde_enlace(token))
 
 # =============================================================================
 # Gestion de usuarios
@@ -584,6 +693,7 @@ def save_prefs(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"ok": False, "error": "Petición inválida."}, status=400)
 
     perfil = request.user.profile
+    datos.setdefault("recordatorios_activos", perfil.recordatorios_activos)
     formulario = PreferenciasReporteForm(datos, instance=perfil)
 
     if not formulario.is_valid():

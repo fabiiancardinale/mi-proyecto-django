@@ -28,6 +28,7 @@
     urlEdicion = f.edit_url;
     CAMPOS.forEach((c) => (form.elements[c].value = f[c] || ''));
     form.elements.is_active.value = f.is_active ? 'True' : '';
+    form.elements.recordatorios_activos.value = f.recordatorios_activos === false ? '' : 'True';
     abrirModal(modalEditar);
     setTimeout(() => form.elements[foco].focus(), 50);
   }
@@ -39,6 +40,7 @@
     const datos = new FormData(form);
     // Vacío = inactivo: el BooleanField de Django interpreta la ausencia como False.
     if (!datos.get('is_active')) datos.delete('is_active');
+    if (!datos.get('recordatorios_activos')) datos.delete('recordatorios_activos');
 
     boton.disabled = true;
     const original = boton.innerHTML;

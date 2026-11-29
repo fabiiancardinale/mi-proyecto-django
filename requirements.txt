@@ -15,3 +15,6 @@ python-dotenv>=1.0.1
 
 # Carga de consumos desde Excel (accounts.importar_excel)
 openpyxl>=3.1.2
+
+# Lectura automática de boletas con IA (accounts.lector_boletas)
+anthropic>=0.80

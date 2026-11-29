@@ -55,6 +55,7 @@ class _PantallaEditarClienteState extends State<PantallaEditarCliente> {
   late DateTime? _ultima = f?.ultimaMantencion;
   late DateTime? _proxima = f?.proximaMantencion;
   late DateTime? _puesta = f?.fechaPuestaMarcha;
+  late bool _recordatorios = f?.recordatoriosActivos ?? true;
   bool _proximaTocada = false;
   bool _verClave = false;
 
@@ -86,6 +87,7 @@ class _PantallaEditarClienteState extends State<PantallaEditarCliente> {
       'link': _link.text.trim(),
       'maintenance_interval_months': int.tryParse(_intervalo.text) ?? 12,
       'fecha_puesta_marcha': _puesta == null ? '' : _iso.format(_puesta!),
+      'recordatorios_activos': _recordatorios,
     };
     if (_esNuevo) {
       datos['password1'] = _clave1.text;
@@ -267,6 +269,13 @@ class _PantallaEditarClienteState extends State<PantallaEditarCliente> {
                 },
                 alBorrar: () => setState(() => _puesta = null),
               ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _recordatorios,
+              onChanged: (v) => setState(() => _recordatorios = v),
+              title: const Text('Recordatorios por correo'),
+              subtitle: const Text('Avisa si no carga el consumo en su fecha habitual'),
             ),
             sep,
             Seccion(

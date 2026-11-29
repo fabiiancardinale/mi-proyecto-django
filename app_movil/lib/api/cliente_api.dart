@@ -41,6 +41,9 @@ class ClienteApi {
   final http.Client _http;
   static const _tiempoMaximo = Duration(seconds: 20);
 
+  /// Subir archivos y la lectura con IA de varias boletas pueden tardar más.
+  static const _tiempoArchivos = Duration(seconds: 120);
+
   String servidor = servidorPorDefecto;
   String? _access;
   String? _refresh;
@@ -119,7 +122,8 @@ class ClienteApi {
   ///
   /// [boleta] lleva los datos opcionales de la boleta con los nombres de la
   /// API (boleta_numero, fecha_emision, periodo_desde, gas_bruto, dias...).
-  Future<bool> registrarConsumo({
+  /// Devuelve si el mes se creó (o se actualizó) y su id, para adjuntarle la boleta.
+  Future<({bool creado, int? id})> registrarConsumo({
     required int anio,
     required String mes,
     double? agua,
@@ -140,7 +144,8 @@ class ClienteApi {
       for (final MapEntry(:key, :value) in boleta.entries)
         if (value != null && value != '') key: value,
     });
-    return (datos as Map<String, dynamic>)['creado'] as bool;
+    final r = datos as Map<String, dynamic>;
+    return (creado: r['creado'] as bool, id: (r['registro'] as Map<String, dynamic>?)?['id'] as int?);
   }
 
   /// Sube un Excel. Sin [modo] devuelve la vista previa (no guarda nada);
@@ -165,6 +170,55 @@ class ClienteApi {
     return datos as Map<String, dynamic>;
   }
 
+  // ------------------------------------------------------------ Boletas
+
+  /// Envía archivos (multipart, campo `archivo` repetido) y campos extra.
+  Future<Object?> _multipart(String ruta, List<({List<int> bytes, String nombre})> archivos,
+          [Map<String, String> campos = const {}]) =>
+      _conToken(tiempo: _tiempoArchivos, (t) async {
+        final pedido = http.MultipartRequest('POST', _uri(ruta))
+          ..headers.addAll({'Authorization': 'Bearer $t', 'Accept': 'application/json'})
+          ..fields.addAll(campos)
+          ..files.addAll([
+            for (final a in archivos) http.MultipartFile.fromBytes('archivo', a.bytes, filename: a.nombre),
+          ]);
+        return http.Response.fromStream(await _http.send(pedido));
+      });
+
+  /// Agrega una o más boletas (PDF o fotos) a un mes.
+  Future<List<int>> subirBoletas(int registroId, List<({List<int> bytes, String nombre})> archivos) async {
+    final datos = await _multipart('/api/consumption/$registroId/boletas/', archivos) as Map<String, dynamic>;
+    return (datos['boletas'] as List).cast<int>();
+  }
+
+  /// Enlace temporal (10 minutos) para abrir una boleta en el navegador.
+  Future<Uri> enlaceBoleta(int boletaId) async {
+    final datos = await _get('/api/boletas/$boletaId/') as Map<String, dynamic>;
+    return Uri.parse(datos['url'] as String);
+  }
+
+  Future<void> quitarBoleta(int boletaId) =>
+      _conToken((t) => _http.delete(_uri('/api/boletas/$boletaId/'), headers: _cabeceras(t)));
+
+  /// La IA lee las boletas. No guarda nada: devuelve las filas para revisar.
+  Future<Map<String, dynamic>> leerBoletas(List<({List<int> bytes, String nombre})> archivos, {int? usuarioId}) async =>
+      await _multipart('/api/consumption/boletas/leer/', archivos, {
+        if (usuarioId != null) 'user_id': '$usuarioId',
+      }) as Map<String, dynamic>;
+
+  /// Guarda las filas revisadas y adjunta los mismos archivos a su mes.
+  Future<Map<String, dynamic>> guardarBoletas(
+    List<({List<int> bytes, String nombre})> archivos,
+    List<Map<String, dynamic>> filas, {
+    required String modo,
+    int? usuarioId,
+  }) async =>
+      await _multipart('/api/consumption/boletas/guardar/', archivos, {
+        'filas': jsonEncode(filas),
+        'modo': modo,
+        if (usuarioId != null) 'user_id': '$usuarioId',
+      }) as Map<String, dynamic>;
+
   /// Plantilla vacía para llenar (pública, se abre en el navegador).
   Uri get urlPlantilla => _uri('/panel/consumo/plantilla.xlsx');
 
@@ -178,12 +232,12 @@ class ClienteApi {
       );
 
   /// Hace la petición y, si el token de acceso caducó, lo renueva y reintenta una vez.
-  Future<Object?> _conToken(Future<http.Response> Function(String token) peticion) async {
+  Future<Object?> _conToken(Future<http.Response> Function(String token) peticion, {Duration? tiempo}) async {
     if (_access == null) await _renovar();
-    var r = await _enviar(() => peticion(_access!));
+    var r = await _enviar(() => peticion(_access!), tiempo: tiempo);
     if (r.statusCode == 401) {
       await _renovar();
-      r = await _enviar(() => peticion(_access!));
+      r = await _enviar(() => peticion(_access!), tiempo: tiempo);
     }
     if (r.statusCode == 401) throw SesionExpirada();
     return _decodificar(r);
@@ -212,10 +266,10 @@ class ClienteApi {
   /// Envía la petición. Si la conexión se corta (por ejemplo, el servidor
   /// cerró una conexión que quedó abierta sin uso, o la red móvil se cayó un
   /// instante) se reintenta una vez antes de mostrar el error.
-  Future<http.Response> _enviar(Future<http.Response> Function() peticion) async {
+  Future<http.Response> _enviar(Future<http.Response> Function() peticion, {Duration? tiempo}) async {
     for (var intento = 1; ; intento++) {
       try {
-        return await peticion().timeout(_tiempoMaximo);
+        return await peticion().timeout(tiempo ?? _tiempoMaximo);
       } on TimeoutException {
         throw ErrorApi('El servidor no responde. Revisa tu conexión.');
       } on http.ClientException {

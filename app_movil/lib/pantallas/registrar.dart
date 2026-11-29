@@ -8,10 +8,17 @@ import '../formato.dart';
 import '../tema.dart';
 import '../widgets/tarjetas.dart';
 import 'inicio.dart';
+import 'lectura_boletas.dart';
 
-/// Abre "Registrar consumo" con dos opciones: Manual y Cargar Excel.
+/// Abre "Registrar consumo" con tres opciones: Boletas (las lee la IA), Manual y
+/// Cargar Excel. "Boletas" aparece solo si el servidor tiene la lectura activa.
 /// Devuelve el mensaje a mostrar si se guardó algo, o null si se canceló.
-Future<String?> mostrarRegistro(BuildContext context, {required ClienteApi api, int? usuarioId}) {
+Future<String?> mostrarRegistro(
+  BuildContext context, {
+  required ClienteApi api,
+  int? usuarioId,
+  bool lectorActivo = false,
+}) {
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -21,26 +28,27 @@ Future<String?> mostrarRegistro(BuildContext context, {required ClienteApi api, 
       padding: EdgeInsets.only(bottom: MediaQuery.of(contexto).viewInsets.bottom),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.of(contexto).size.height * 0.88),
-        child: _Registro(api: api, usuarioId: usuarioId),
+        child: _Registro(api: api, usuarioId: usuarioId, lectorActivo: lectorActivo),
       ),
     ),
   );
 }
 
-enum _Modo { manual, excel }
+enum _Modo { boletas, manual, excel }
 
 class _Registro extends StatefulWidget {
-  const _Registro({required this.api, this.usuarioId});
+  const _Registro({required this.api, this.usuarioId, this.lectorActivo = false});
 
   final ClienteApi api;
   final int? usuarioId;
+  final bool lectorActivo;
 
   @override
   State<_Registro> createState() => _RegistroState();
 }
 
 class _RegistroState extends State<_Registro> {
-  _Modo _modo = _Modo.manual;
+  late _Modo _modo = widget.lectorActivo ? _Modo.boletas : _Modo.manual;
 
   @override
   Widget build(BuildContext context) {
@@ -58,9 +66,12 @@ class _RegistroState extends State<_Registro> {
                 Text('Registrar consumo', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 12),
                 SegmentedButton<_Modo>(
-                  segments: const [
-                    ButtonSegment(value: _Modo.manual, label: Text('Manual'), icon: Icon(Icons.edit_outlined)),
-                    ButtonSegment(value: _Modo.excel, label: Text('Cargar Excel'), icon: Icon(Icons.table_view_outlined)),
+                  showSelectedIcon: false,
+                  segments: [
+                    if (widget.lectorActivo)
+                      const ButtonSegment(value: _Modo.boletas, label: Text('Boletas'), icon: Icon(Icons.receipt_long_outlined)),
+                    const ButtonSegment(value: _Modo.manual, label: Text('Manual'), icon: Icon(Icons.edit_outlined)),
+                    const ButtonSegment(value: _Modo.excel, label: Text('Excel'), icon: Icon(Icons.table_view_outlined)),
                   ],
                   selected: {_modo},
                   onSelectionChanged: (s) => setState(() => _modo = s.first),
@@ -69,9 +80,11 @@ class _RegistroState extends State<_Registro> {
             ),
           ),
           Flexible(
-            child: _modo == _Modo.manual
-                ? _FormularioManual(api: widget.api, usuarioId: widget.usuarioId)
-                : _CargaExcel(api: widget.api, usuarioId: widget.usuarioId),
+            child: switch (_modo) {
+              _Modo.boletas => LecturaBoletas(api: widget.api, usuarioId: widget.usuarioId),
+              _Modo.manual => _FormularioManual(api: widget.api, usuarioId: widget.usuarioId),
+              _Modo.excel => _CargaExcel(api: widget.api, usuarioId: widget.usuarioId),
+            },
           ),
         ],
       ),

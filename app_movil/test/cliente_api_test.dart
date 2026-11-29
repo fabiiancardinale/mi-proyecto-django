@@ -98,7 +98,7 @@ void main() {
     }));
     await api.iniciarSesion('hotel', 'x', servidor: 'http://s');
 
-    expect(await api.registrarConsumo(anio: 2026, mes: 'nov', gas: 120.5), isFalse);
+    expect((await api.registrarConsumo(anio: 2026, mes: 'nov', gas: 120.5)).creado, isFalse);
     expect(enviado, {'year': 2026, 'month': 'nov', 'm3_gas': 120.5});
 
     await expectLater(
@@ -151,6 +151,84 @@ void main() {
     final r = await api.importarExcel(bytes: [80, 75, 3, 4], nombre: 'consumos.xlsx', modo: 'reemplazar');
     expect(r['mensaje'], 'Excel cargado');
     expect(pedidos, ['previa', 'confirmar reemplazar']);
+  });
+
+  test('boletas: subir varias (multipart), enlace temporal y quitar', () async {
+    final pedidos = <String>[];
+    final api = ClienteApi(cliente: MockClient((r) async {
+      if (r.url.path == '/api/auth/token/') return _json({'access': 'a', 'refresh': 'r'});
+      pedidos.add('${r.method} ${r.url.path}');
+      if (r.method == 'POST') {
+        final cuerpo = latin1.decode(r.bodyBytes);
+        expect(cuerpo, contains('filename="frente.jpg"'));
+        expect(cuerpo, contains('filename="reverso.jpg"'));
+        return _json({'boletas': [11, 12]}, 201);
+      }
+      if (r.method == 'GET') return _json({'url': 'http://s/boleta/abc/'});
+      return http.Response('', 204);
+    }));
+    await api.iniciarSesion('hotel', 'x', servidor: 'http://s');
+
+    final ids = await api.subirBoletas(7, [
+      (bytes: [0xff, 0xd8, 0xff], nombre: 'frente.jpg'),
+      (bytes: [0xff, 0xd8, 0xff], nombre: 'reverso.jpg'),
+    ]);
+    expect(ids, [11, 12]);
+    expect(await api.enlaceBoleta(11), Uri.parse('http://s/boleta/abc/'));
+    await api.quitarBoleta(12);
+    expect(pedidos, [
+      'POST /api/consumption/7/boletas/',
+      'GET /api/boletas/11/',
+      'DELETE /api/boletas/12/',
+    ]);
+  });
+
+  test('leer y guardar boletas: misma lista de archivos y filas revisadas en JSON', () async {
+    final pedidos = <String>[];
+    final api = ClienteApi(cliente: MockClient((r) async {
+      if (r.url.path == '/api/auth/token/') return _json({'access': 'a', 'refresh': 'r'});
+      final cuerpo = utf8.decode(r.bodyBytes, allowMalformed: true);
+      pedidos.add(r.url.path);
+      expect(cuerpo, contains('filename="gas.pdf"'));
+      expect(cuerpo, contains('name="user_id"'));
+      if (r.url.path.endsWith('/leer/')) {
+        return _json({'filas': [{'year': 2026, 'month': 'sep', 'archivos': [0]}], 'archivos': ['gas.pdf'],
+            'no_leidos': [], 'existentes': 0});
+      }
+      expect(cuerpo, contains('"month":"sep"'));
+      expect(cuerpo, contains('reemplazar'));
+      return _json({'ok': true, 'mensaje': 'Boletas guardadas: 1 mes nuevo.'});
+    }));
+    await api.iniciarSesion('jefe', 'x', servidor: 'http://s');
+    final archivos = [(bytes: [0x25, 0x50, 0x44, 0x46], nombre: 'gas.pdf')];
+
+    final lectura = await api.leerBoletas(archivos, usuarioId: 3);
+    final filas = (lectura['filas'] as List).cast<Map<String, dynamic>>();
+    final r = await api.guardarBoletas(archivos, filas, modo: 'reemplazar', usuarioId: 3);
+    expect(r['mensaje'], contains('Boletas guardadas'));
+    expect(pedidos, ['/api/consumption/boletas/leer/', '/api/consumption/boletas/guardar/']);
+  });
+
+  test('si la lectura no está configurada, el error del servidor llega tal cual', () async {
+    final api = ClienteApi(cliente: MockClient((r) async {
+      if (r.url.path == '/api/auth/token/') return _json({'access': 'a', 'refresh': 'r'});
+      return _json({'error': 'La lectura automática no está configurada.'}, 503);
+    }));
+    await api.iniciarSesion('hotel', 'x', servidor: 'http://s');
+    await expectLater(
+      api.leerBoletas([(bytes: [1], nombre: 'a.jpg')]),
+      throwsA(isA<ErrorApi>().having((e) => e.mensaje, 'mensaje', contains('no está configurada'))),
+    );
+  });
+
+  test('registrar devuelve el id del mes para adjuntar la boleta', () async {
+    final api = ClienteApi(cliente: MockClient((r) async {
+      if (r.url.path == '/api/auth/token/') return _json({'access': 'a', 'refresh': 'r'});
+      return _json({'creado': true, 'registro': {'id': 42}}, 201);
+    }));
+    await api.iniciarSesion('hotel', 'x', servidor: 'http://s');
+    final r = await api.registrarConsumo(anio: 2026, mes: 'nov', gas: 1);
+    expect((r.creado, r.id), (true, 42));
   });
 
   test('importar Excel muestra el error del servidor', () async {

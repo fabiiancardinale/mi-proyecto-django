@@ -28,6 +28,7 @@
           <th class="num">Agua (m³)</th><th class="num">vs año ant.</th>
           <th class="num">Gas (m³)</th><th class="num">vs año ant.</th>
           <th class="num">Costo (CLP)</th>
+          <th class="num">Boleta</th>
         </tr>
       </thead>
       <tbody data-tabla="registros">
@@ -46,9 +47,10 @@
             <td class="num">{{ f.m3_gas|floatformat:"2g"|default:"—" }}</td>
             <td class="num">{% include "includes/delta.html" with pct=f.pct_gas %}</td>
             <td class="num">{% if f.cost is not None %}${{ f.cost|floatformat:"0g" }}{% else %}—{% endif %}</td>
+            <td class="num shrink">{% include "includes/boleta_acciones.html" with f=f %}</td>
           </tr>
         {% empty %}
-          <tr><td colspan="6" class="empty"><i class="fas fa-inbox"></i>{{ vacio }}</td></tr>
+          <tr><td colspan="7" class="empty"><i class="fas fa-inbox"></i>{{ vacio }}</td></tr>
         {% endfor %}
       </tbody>
     </table>

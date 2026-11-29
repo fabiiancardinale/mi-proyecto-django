@@ -86,6 +86,7 @@
         <div class="card-head"><div><h2><i class="fas fa-screwdriver-wrench"></i> Mantenciones</h2></div></div>
         <table class="kv-table">
           <tr><th>Puesta en marcha</th><td>{{ profile.fecha_puesta_marcha|date:"d/m/Y"|default:"—" }}</td></tr>
+          <tr><th>Próxima carga</th><td>{% if pendiente %}{{ pendiente.esperado|date:"d/m/Y" }} <span class="muted">· {{ pendiente.etiqueta|lower }}</span>{% else %}—{% endif %}</td></tr>
           <tr><th>Última</th><td>{{ profile.last_maintenance|date:"d/m/Y"|default:"—" }}</td></tr>
           <tr><th>Próxima</th><td>
             {% if profile.next_maintenance %}
@@ -131,6 +132,10 @@
               <label class="label" for="rep-email">Enviar a</label>
               <input id="rep-email" type="email" class="input" value="{{ profile.report_email|default:request.user.email }}">
             </div>
+            <label class="check span-all">
+              <input type="checkbox" id="rep-recordatorios" {% if profile.recordatorios_activos %}checked{% endif %}>
+              <span>Avisarme por correo si no he cargado el consumo en mi fecha habitual</span>
+            </label>
           </div>
 
           <div id="rep-estado" class="help hidden" role="status"></div>
@@ -163,4 +168,5 @@
 <script src="{% static 'js/antes_despues.js' %}"></script>
 <script src="{% static 'js/usuario.js' %}"></script>
 <script src="{% static 'js/importar_excel.js' %}"></script>
+<script src="{% static 'js/subir_boletas.js' %}"></script>
 {% endblock %}

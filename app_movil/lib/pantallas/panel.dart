@@ -6,6 +6,7 @@ import '../api/modelos.dart';
 import '../formato.dart';
 import '../tema.dart';
 import '../widgets/antes_despues.dart';
+import '../widgets/boleta.dart';
 import '../widgets/grafico_consumo.dart';
 import '../widgets/tarjetas.dart';
 import 'admin/editar_cliente.dart';
@@ -77,12 +78,80 @@ class _PantallaPanelState extends State<PantallaPanel> {
   }
 
   Future<void> _registrar() async {
-    final mensaje = await mostrarRegistro(context, api: widget.api, usuarioId: widget.usuarioId);
+    final mensaje = await mostrarRegistro(
+      context,
+      api: widget.api,
+      usuarioId: widget.usuarioId,
+      lectorActivo: _panel?.lectorActivo ?? false,
+    );
     if (mensaje != null) {
       await _cargar();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
       }
+    }
+  }
+
+  /// Boletas de un mes: verlas, agregar más o quitar alguna.
+  Future<void> _accionesMes(FilaHistorial f) async {
+    final accion = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colores.superficie,
+      builder: (contexto) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text('Boletas de ${f.nombreMes} ${f.anio}', style: Theme.of(contexto).textTheme.titleMedium),
+              ),
+              for (final (i, id) in f.boletas.indexed)
+                ListTile(
+                  leading: const Icon(Icons.receipt_long, color: Colores.costo),
+                  title: Text(f.boletas.length == 1 ? 'Ver boleta' : 'Ver boleta ${i + 1}'),
+                  onTap: () => Navigator.pop(contexto, 'ver:$id'),
+                  trailing: IconButton(
+                    tooltip: 'Quitar',
+                    icon: const Icon(Icons.delete_outline, color: Colores.peligro),
+                    onPressed: () => Navigator.pop(contexto, 'quitar:$id'),
+                  ),
+                ),
+              ListTile(
+                leading: const Icon(Icons.add_a_photo_outlined),
+                title: Text(f.tieneBoleta ? 'Agregar otra boleta' : 'Adjuntar boleta'),
+                subtitle: const Text('Fotos o PDF, quedan como respaldo del mes'),
+                onTap: () => Navigator.pop(contexto, 'subir'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (accion == null || !mounted) return;
+
+    final aviso = ScaffoldMessenger.of(context);
+    final id = int.tryParse(accion.split(':').last);
+    try {
+      if (accion.startsWith('ver:')) {
+        await launchUrl(await widget.api.enlaceBoleta(id!), mode: LaunchMode.externalApplication);
+      } else if (accion.startsWith('quitar:')) {
+        await widget.api.quitarBoleta(id!);
+        await _cargar();
+        aviso.showSnackBar(const SnackBar(content: Text('Boleta quitada')));
+      } else {
+        final nuevas = await elegirBoletas(context);
+        if (nuevas.isEmpty) return;
+        await widget.api.subirBoletas(f.id!, [for (final b in nuevas) b.archivo]);
+        await _cargar();
+        aviso.showSnackBar(SnackBar(content: Text(nuevas.length == 1 ? 'Boleta guardada' : '${nuevas.length} boletas guardadas')));
+      }
+    } on SesionExpirada catch (e) {
+      if (mounted) await salir(context, widget.api, mensaje: e.mensaje);
+    } on ErrorApi catch (e) {
+      aviso.showSnackBar(SnackBar(content: Text(e.mensaje)));
     }
   }
 
@@ -390,7 +459,8 @@ class _PantallaPanelState extends State<PantallaPanel> {
                         ],
                       ),
                     ),
-                  for (final f in p.historial.where((f) => f.anio == _anioHistorial)) _FilaMes(f),
+                  for (final f in p.historial.where((f) => f.anio == _anioHistorial))
+                    InkWell(onTap: f.id == null ? null : () => _accionesMes(f), child: _FilaMes(f)),
                 ],
               ),
       ),
@@ -500,6 +570,11 @@ class _FilaMes extends StatelessWidget {
               Expanded(
                 child: Text(f.nombreMes, style: t.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
               ),
+              if (f.tieneBoleta)
+                const Padding(
+                  padding: EdgeInsets.only(right: 6),
+                  child: Icon(Icons.receipt_long, size: 16, color: Colores.costo),
+                ),
               Text(pesos(f.costo), style: t.bodyMedium?.copyWith(color: Colores.textoSuave)),
             ],
           ),

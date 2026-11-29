@@ -30,6 +30,12 @@ urlpatterns = [
     path("panel/usuario/", views.user_dashboard, name="user_dashboard"),
     path("panel/consumo/importar/", views.importar_consumo, name="importar_consumo"),
     path("panel/consumo/plantilla.xlsx", views.plantilla_consumo, name="plantilla_consumo"),
+    path("panel/consumo/boletas/leer/", views.leer_boletas, name="leer_boletas"),
+    path("panel/consumo/boletas/guardar/", views.guardar_boletas, name="guardar_boletas"),
+    path("panel/consumo/<int:pk>/boletas/subir/", views.subir_boleta, name="subir_boleta"),
+    path("panel/boletas/<int:pk>/", views.ver_boleta, name="ver_boleta"),
+    path("panel/boletas/<int:pk>/quitar/", views.quitar_boleta, name="quitar_boleta"),
+    path("boleta/<str:token>/", views.boleta_firmada, name="boleta_firmada"),
 
     # Gestión de usuarios
     path("usuarios/", views.lista_usuarios, name="usuarios_lista"),

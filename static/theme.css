@@ -748,3 +748,47 @@ i.gas { color: var(--gas); }
 .ad-texto > i { color: var(--primary-600); margin-top: 3px; }
 .ad-texto p { margin: 0 0 6px; }
 .ad-texto p:last-child { margin: 0; }
+
+/* Boletas en la tabla de registros */
+.boleta-acciones { display: inline-flex; align-items: center; gap: 2px; justify-content: flex-end; }
+.boleta-acciones form { margin: 0; }
+.boleta-acciones label.btn { cursor: pointer; }
+.boleta-acciones .tiene-boleta { color: var(--cost); }
+.boleta-acciones label.is-loading i::before { content: "\f110"; }
+.boleta-acciones label.is-loading i { animation: fa-spin 1s linear infinite; }
+
+/* Casilla con texto */
+.check { display: flex; align-items: flex-start; gap: 8px; font-size: 13.5px; color: var(--fg-2); cursor: pointer; }
+.check input { margin-top: 3px; }
+.boleta-item { position: relative; display: inline-flex; }
+.boleta-item small { font-size: 9px; margin-left: 1px; }
+.boleta-item .quitar {
+  position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--surface-3); color: var(--fg-muted);
+  font-size: 9px; cursor: pointer; display: none;
+}
+.boleta-item:hover .quitar, .boleta-item:focus-within .quitar { display: grid; place-items: center; }
+.boleta-item .quitar:hover { background: var(--danger-soft); color: var(--danger); }
+
+/* ---------------------------------------------------------------------
+   Subir boletas (lectura con IA)
+   --------------------------------------------------------------------- */
+.lista-archivos { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.lista-archivos li { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border: 1px solid var(--line); border-radius: var(--r-md); font-size: 13.5px; }
+.lista-archivos li > i { color: var(--primary-600); }
+.lista-archivos .nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lista-archivos .muted { font-size: 12px; }
+.importar-cargando { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.importar-cargando > i { font-size: 26px; color: var(--primary-600); }
+.lectura-filas { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.lectura-fila { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.lectura-cabeza { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lectura-cabeza select { width: auto; min-width: 130px; }
+.lectura-cabeza .anio { width: 90px; }
+.lectura-origen { font-size: 12.5px; margin: -4px 0 0; overflow-wrap: anywhere; }
+.lectura-campos { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.lectura-campos .field { gap: 4px; }
+.lectura-campos .label { font-size: 12px; }
+.lectura-campos .field.falta .input { border-color: var(--warn); background: var(--warn-soft); }
+.lectura-dudas { margin: 0; padding: 8px 12px 8px 28px; background: var(--warn-soft); color: #8a4a03; border-radius: var(--r-md); font-size: 12.5px; }
+.lectura-dudas li + li { margin-top: 2px; }

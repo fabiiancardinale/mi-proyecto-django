@@ -1397,3 +1397,453 @@ class AntesDespuesTest(TestCase):
                           content_type="application/json", **auth)
         self.perfil.refresh_from_db()
         self.assertIsNone(self.perfil.fecha_puesta_marcha)
+
+
+# ---------------------------------------------------------------------------
+# Fase 2: boletas adjuntas y recordatorios
+# ---------------------------------------------------------------------------
+import shutil
+import tempfile
+
+from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+
+PDF = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+JPG = b"\xff\xd8\xff\xe0" + b"0" * 64
+
+
+def _pdf(nombre="boleta.pdf", contenido=PDF):
+    return SimpleUploadedFile(nombre, contenido, content_type="application/pdf")
+
+
+class _ConMediaTemporal(TestCase):
+    def setUp(self):
+        self._media = tempfile.mkdtemp()
+        self._ajuste = override_settings(MEDIA_ROOT=self._media)
+        self._ajuste.enable()
+        self.cliente = User.objects.create_user("hotel", "h@e.cl", "clave-segura-1", role="user")
+        self.otro = User.objects.create_user("colegio", "c@e.cl", "x", role="user")
+        self.admin = User.objects.create_user("jefe", "j@e.cl", "x", role="admin")
+        self.mes, _ = services.registrar_consumo(user=self.cliente, year=2026, month="oct", m3_gas=10)
+
+    def tearDown(self):
+        self._ajuste.disable()
+        shutil.rmtree(self._media, ignore_errors=True)
+
+
+class BoletasWebTest(_ConMediaTemporal):
+    def _subir(self, *archivos):
+        return self.client.post(reverse("subir_boleta", args=[self.mes.pk]), {"archivo": list(archivos)})
+
+    def test_varias_boletas_por_mes_ver_y_quitar(self):
+        self.client.force_login(self.cliente)
+        r = self._subir(_pdf(), SimpleUploadedFile("reverso.jpg", JPG, content_type="image/jpeg"))
+        self.assertRedirects(r, reverse("user_dashboard") + "#registros", fetch_redirect_response=False)
+        pdf, jpg = self.mes.archivos.all()
+        self.assertTrue(pdf.archivo.name.startswith(f"boletas/{self.cliente.pk}/2026-oct-"))
+        self.assertNotIn("boleta.pdf", pdf.archivo.name)          # no se guarda el nombre original
+
+        r = self.client.get(reverse("ver_boleta", args=[pdf.pk]))
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertEqual(b"".join(r.streaming_content), PDF)
+        self.assertIn("inline", r["Content-Disposition"])
+
+        nombre, almacen = jpg.archivo.name, jpg.archivo.storage
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("quitar_boleta", args=[jpg.pk]))
+        self.assertEqual(list(self.mes.archivos.all()), [pdf])
+        self.assertFalse(almacen.exists(nombre))                   # el archivo también se borra
+
+        ficha = self.client.get(reverse("user_dashboard"))
+        self.assertContains(ficha, reverse("ver_boleta", args=[pdf.pk]))
+
+    def test_rechaza_archivos_falsos_o_grandes(self):
+        from . import boletas
+
+        self.client.force_login(self.cliente)
+        r = self.client.post(reverse("subir_boleta", args=[self.mes.pk]),
+                             {"archivo": _pdf("virus.pdf", b"MZ\x90\x00 no es pdf")}, follow=True)
+        self.assertContains(r, "no parece un PDF")
+        r = self.client.post(reverse("subir_boleta", args=[self.mes.pk]),
+                             {"archivo": _pdf("x.exe", PDF)}, follow=True)
+        self.assertContains(r, "debe ser PDF o imagen")
+        grande = _pdf()
+        grande.size = boletas.TAMANO_MAXIMO + 1
+        with self.assertRaisesMessage(boletas.BoletaInvalida, "10 MB"):
+            boletas.validar(grande)
+        self.assertFalse(self.mes.archivos.exists())
+
+    def test_otro_cliente_no_puede_ver_ni_subir(self):
+        self.client.force_login(self.cliente)
+        self._subir(_pdf())
+        boleta = self.mes.archivos.get()
+        self.client.force_login(self.otro)
+        self.assertEqual(self.client.get(reverse("ver_boleta", args=[boleta.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("quitar_boleta", args=[boleta.pk])).status_code, 404)
+        self.assertEqual(self._subir(_pdf()).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("ver_boleta", args=[boleta.pk])).status_code, 302)
+
+    def test_el_admin_la_ve_y_quita_desde_la_ficha(self):
+        self.client.force_login(self.cliente)
+        self._subir(_pdf())
+        boleta = self.mes.archivos.get()
+        self.client.force_login(self.admin)
+        ficha = self.client.get(reverse("usuario_detalle", args=[self.cliente.pk]))
+        self.assertContains(ficha, reverse("ver_boleta", args=[boleta.pk]))
+        self.assertEqual(self.client.get(reverse("ver_boleta", args=[boleta.pk])).status_code, 200)
+        r = self.client.post(reverse("quitar_boleta", args=[boleta.pk]))
+        self.assertRedirects(r, reverse("usuario_detalle", args=[self.cliente.pk]) + "#registros",
+                             fetch_redirect_response=False)
+
+    def test_el_formulario_manual_ya_no_adjunta_boletas(self):
+        self.client.force_login(self.cliente)
+        r = self.client.get(reverse("user_dashboard"))
+        self.assertNotContains(r, 'name="boleta"')
+        self.assertContains(r, 'id="formConsumo" class="modal-body" novalidate')
+
+    def test_borrar_el_cliente_borra_sus_boletas(self):
+        self.client.force_login(self.cliente)
+        self._subir(_pdf())
+        boleta = self.mes.archivos.get()
+        nombre, almacen = boleta.archivo.name, boleta.archivo.storage
+        with self.captureOnCommitCallbacks(execute=True):
+            self.cliente.delete()
+        self.assertFalse(almacen.exists(nombre))
+
+
+class BoletasApiTest(_ConMediaTemporal):
+    def setUp(self):
+        super().setUp()
+        r = self.client.post("/api/auth/token/", {"username": "hotel", "password": "clave-segura-1"},
+                             content_type="application/json")
+        self.auth = {"HTTP_AUTHORIZATION": f"Bearer {r.json()['access']}"}
+
+    def test_subir_varias_enlace_temporal_y_quitar(self):
+        r = self.client.post(f"/api/consumption/{self.mes.pk}/boletas/",
+                             {"archivo": [_pdf(), _pdf("p2.pdf")]}, **self.auth)
+        self.assertEqual(r.status_code, 201)
+        ids = r.json()["boletas"]
+        self.assertEqual(len(ids), 2)
+        panel = self.client.get("/api/panel/", **self.auth).json()
+        self.assertEqual(panel["historial"][0]["boletas"], ids)
+        self.assertTrue(panel["historial"][0]["tiene_boleta"])
+
+        enlace = self.client.get(f"/api/boletas/{ids[0]}/", **self.auth).json()["url"]
+        self.client.logout()
+        r = self.client.get(enlace.replace("http://testserver", ""))   # sin sesión ni token
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(b"".join(r.streaming_content), PDF)
+        self.assertEqual(self.client.get("/boleta/falso/").status_code, 404)
+
+        self.assertEqual(self.client.delete(f"/api/boletas/{ids[0]}/", **self.auth).status_code, 204)
+        self.assertEqual(list(self.mes.archivos.values_list("pk", flat=True)), [ids[1]])
+
+    def test_enlace_caduca(self):
+        import time
+        import unittest.mock as mock
+
+        from . import boletas
+
+        boleta = boletas.adjuntar(self.mes, _pdf())
+        token = boletas.enlace_firmado(boleta)
+        with mock.patch("django.core.signing.time.time", return_value=time.time() + 11 * 60):
+            self.assertEqual(self.client.get(f"/boleta/{token}/").status_code, 404)
+
+    def test_errores_y_permisos(self):
+        r = self.client.post(f"/api/consumption/{self.mes.pk}/boletas/", {"archivo": _pdf("a.pdf", b"hola")}, **self.auth)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("archivo", r.json()["errores"])
+        ajeno, _ = services.registrar_consumo(user=self.otro, year=2026, month="oct", m3_gas=1)
+        r = self.client.post(f"/api/consumption/{ajeno.pk}/boletas/", {"archivo": _pdf()}, **self.auth)
+        self.assertEqual(r.status_code, 404)
+
+
+# Lo que devolvería la IA para: archivo 1 = página 2 de la boleta de gas,
+# 2 = foto de la boleta de agua, 3 = página 1 de gas, 4 = una foto cualquiera.
+LECTURA_IA = {
+    "boletas": [
+        {
+            "archivos": [3, 1], "servicio": "gas", "empresa": "Gas Ejemplo", "numero_boleta": "66197181",
+            "periodo_desde": "2026-09-16", "periodo_hasta": "2026-10-16", "fecha_emision": "2026-10-21",
+            "consumo_m3": 4651.26, "total_periodo": 6445906, "monto_bruto": 6445906, "descuento": 0,
+            "iva": 1029178, "lectura_anterior": 684883, "lectura_actual": 687185, "factor": 2.020534,
+            "dias": 31, "dudas": [],
+        },
+        {
+            "archivos": [2], "servicio": "agua", "empresa": "Sanitaria", "numero_boleta": "88001234",
+            "periodo_desde": "2026-09-20", "periodo_hasta": "2026-10-19", "fecha_emision": "2026-10-25",
+            "consumo_m3": 182, "total_periodo": 312540, "monto_bruto": None, "descuento": None, "iva": None,
+            "lectura_anterior": None, "lectura_actual": None, "factor": None, "dias": None,
+            "dudas": ["El total está borroso."],
+        },
+        {
+            "archivos": [], "servicio": "gas", "empresa": None, "numero_boleta": None,
+            "periodo_desde": None, "periodo_hasta": None, "fecha_emision": None,
+            "consumo_m3": 120, "total_periodo": "abc", "monto_bruto": None, "descuento": None, "iva": None,
+            "lectura_anterior": None, "lectura_actual": None, "factor": None, "dias": None, "dudas": [],
+        },
+    ],
+    "archivos_no_boleta": [4],
+}
+
+
+class LectorBoletasTest(_ConMediaTemporal):
+    NOMBRES = ["gas_p2.pdf", "agua.jpg", "gas_p1.pdf", "perro.jpg"]
+
+    def _archivos(self):
+        return [_pdf(self.NOMBRES[0]), SimpleUploadedFile(self.NOMBRES[1], JPG, content_type="image/jpeg"),
+                _pdf(self.NOMBRES[2]), SimpleUploadedFile(self.NOMBRES[3], JPG, content_type="image/jpeg")]
+
+    def _mock_ia(self, lectura=LECTURA_IA):
+        import unittest.mock as mock
+
+        return mock.patch("accounts.lector_boletas.consultar_ia",
+                          return_value=(lectura, {"modelo": "prueba", "entrada": 1, "salida": 1}))
+
+    def test_interpreta_agrupa_y_combina_gas_con_agua(self):
+        from . import lector_boletas
+
+        r = lector_boletas.interpretar(self.cliente, LECTURA_IA, self.NOMBRES)
+        sep, sin_mes = r["filas"]
+        self.assertEqual((sep["year"], sep["month"], sep["existe"]), (2026, "sep", False))
+        self.assertEqual(sep["archivos"], [0, 1, 2])
+        self.assertEqual(sep["m3_gas"], 4651.26)
+        self.assertEqual(sep["m3_water"], 182.0)
+        self.assertEqual(sep["cost"], 6445906.0)                   # el costo es el del gas
+        self.assertEqual(sep["boleta_numero"], "66197181")
+        self.assertEqual(sep["factor"], 2.020534)
+        self.assertIn("Agua: El total está borroso.", sep["dudas"])
+        self.assertTrue(any("$312.540" in d and "no se suma" in d for d in sep["dudas"]))
+        self.assertIsNone(sin_mes["month"])                       # sin periodo: el usuario elige
+        self.assertIsNone(sin_mes["cost"])                        # valor ilegible descartado
+        self.assertTrue(any("elige el mes" in d for d in sin_mes["dudas"]))
+        self.assertEqual(r["no_leidos"], ["perro.jpg"])
+
+    def test_mes_por_fecha_de_emision_si_no_hay_periodo(self):
+        from . import lector_boletas
+
+        lectura = {"boletas": [dict(LECTURA_IA["boletas"][0], periodo_desde=None, archivos=[1])],
+                   "archivos_no_boleta": []}
+        fila = lector_boletas.interpretar(self.cliente, lectura, ["a.pdf"])["filas"][0]
+        self.assertEqual((fila["year"], fila["month"]), (2026, "sep"))       # emisión 21/10 -> septiembre
+
+    def test_leer_y_guardar_por_la_web(self):
+        import json
+
+        self.client.force_login(self.cliente)
+        with self._mock_ia():
+            r = self.client.post(reverse("leer_boletas"), {"archivo": self._archivos()})
+        self.assertEqual(r.status_code, 200, r.content)
+        filas = r.json()["filas"]
+        self.assertFalse(GasConsumption.objects.filter(user=self.cliente, month="sep").exists())  # no guarda
+
+        filas[1].update(year=2026, month="ago", cost="99000")      # el usuario elige el mes y corrige
+        filas[0]["m3_gas"] = "4651.3"
+        r = self.client.post(reverse("guardar_boletas"), {
+            "archivo": self._archivos(), "filas": json.dumps(filas), "modo": "solo_nuevos",
+        })
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((r.json()["creados"], r.json()["boletas"]), (2, 3))
+        sep = GasConsumption.objects.get(user=self.cliente, year=2026, month="sep")
+        self.assertEqual(sep.m3_gas, Decimal("4651.30"))
+        self.assertEqual(sep.m3_water, Decimal("182"))
+        self.assertEqual(sep.boleta_numero, "66197181")
+        self.assertEqual(sep.archivos.count(), 3)                  # las 2 páginas de gas + la de agua
+        ago = GasConsumption.objects.get(user=self.cliente, year=2026, month="ago")
+        self.assertEqual(ago.cost, Decimal("99000"))
+        self.assertIn("Boletas guardadas", self.client.get(reverse("user_dashboard")).content.decode())
+
+    def test_solo_vacios_conserva_los_datos_pero_adjunta_la_boleta(self):
+        import json
+
+        services.registrar_consumo(user=self.cliente, year=2026, month="sep", m3_gas=1, cost=5)
+        self.client.force_login(self.cliente)
+        with self._mock_ia():
+            filas = self.client.post(reverse("leer_boletas"), {"archivo": self._archivos()}).json()["filas"]
+        self.assertTrue(filas[0]["existe"])
+        r = self.client.post(reverse("guardar_boletas"), {
+            "archivo": self._archivos(), "filas": json.dumps(filas[:1]), "modo": "solo_nuevos",
+        })
+        self.assertEqual(r.json()["sin_cambios"], 1)
+        sep = GasConsumption.objects.get(user=self.cliente, year=2026, month="sep")
+        self.assertEqual((sep.m3_gas, sep.cost), (Decimal("1"), Decimal("5")))
+        self.assertEqual(sep.archivos.count(), 3)
+
+        r = self.client.post(reverse("guardar_boletas"), {
+            "archivo": self._archivos(), "filas": json.dumps(filas[:1]), "modo": "reemplazar",
+        })
+        sep.refresh_from_db()
+        self.assertEqual(sep.cost, Decimal("6445906"))
+
+    def test_errores_de_guardado(self):
+        import json
+
+        self.client.force_login(self.cliente)
+        url = reverse("guardar_boletas")
+        sin_mes = [{"year": None, "month": None, "archivos": [0], "m3_gas": 1}]
+        r = self.client.post(url, {"archivo": [_pdf()], "filas": json.dumps(sin_mes), "modo": "solo_nuevos"})
+        self.assertIn("elige el mes", r.json()["error"])
+        repetido = [{"year": 2026, "month": "sep", "archivos": [0], "m3_gas": 1}] * 2
+        r = self.client.post(url, {"archivo": [_pdf()], "filas": json.dumps(repetido), "modo": "solo_nuevos"})
+        self.assertIn("dos veces", r.json()["error"])
+        r = self.client.post(url, {"archivo": [_pdf()], "filas": "{no es json", "modo": "solo_nuevos"})
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(GasConsumption.objects.filter(user=self.cliente, month="sep").exists())
+
+    def test_sin_clave_no_se_ofrece_ni_se_puede_usar(self):
+        self.client.force_login(self.cliente)
+        with self.settings(ANTHROPIC_API_KEY=""):
+            self.assertNotContains(self.client.get(reverse("user_dashboard")), 'data-modo="boletas"')
+            r = self.client.post(reverse("leer_boletas"), {"archivo": [_pdf()]})
+        self.assertEqual(r.status_code, 503)
+        with self.settings(ANTHROPIC_API_KEY="sk-prueba"):
+            pagina = self.client.get(reverse("user_dashboard"))
+        self.assertContains(pagina, 'data-modo="boletas"')
+        self.assertContains(pagina, 'data-modo-panel="manual" hidden')   # parte en Subir boletas
+
+    def test_fallo_del_servicio_se_informa(self):
+        import unittest.mock as mock
+
+        from . import lector_boletas
+
+        self.client.force_login(self.cliente)
+        with mock.patch("accounts.lector_boletas.consultar_ia",
+                        side_effect=lector_boletas.LecturaFallida("El servicio de lectura está ocupado.")):
+            r = self.client.post(reverse("leer_boletas"), {"archivo": [_pdf()]})
+        self.assertEqual(r.status_code, 502)
+        self.assertIn("ocupado", r.json()["error"])
+
+    def test_el_admin_lee_para_un_cliente_por_la_api(self):
+        import json
+
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        auth = {"HTTP_AUTHORIZATION": f"Bearer {RefreshToken.for_user(self.admin).access_token}"}
+        with self._mock_ia():
+            r = self.client.post("/api/consumption/boletas/leer/",
+                                 {"archivo": self._archivos(), "user_id": self.otro.pk}, **auth)
+        self.assertEqual(r.status_code, 200)
+        filas = r.json()["filas"][:1]
+        r = self.client.post("/api/consumption/boletas/guardar/", {
+            "archivo": self._archivos(), "filas": json.dumps(filas), "modo": "solo_nuevos", "user_id": self.otro.pk,
+        }, **auth)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIn("mensaje", r.json())
+        self.assertTrue(GasConsumption.objects.filter(user=self.otro, year=2026, month="sep").exists())
+
+    def test_consulta_real_arma_bloques_y_reduce_fotos(self):
+        """Sin llamar a la IA: revisa lo que se le enviaría."""
+        import base64
+        import io
+
+        from PIL import Image
+
+        from . import lector_boletas
+
+        foto = io.BytesIO()
+        Image.new("RGB", (4000, 3000), "white").save(foto, "JPEG")
+        bloques = lector_boletas._bloques([_pdf(), SimpleUploadedFile("f.jpg", foto.getvalue())])
+        tipos = [b["type"] for b in bloques]
+        self.assertEqual(tipos, ["text", "document", "text", "image", "text"])
+        imagen = Image.open(io.BytesIO(base64.b64decode(bloques[3]["source"]["data"])))
+        self.assertLessEqual(max(imagen.size), lector_boletas.LADO_MAXIMO)
+
+
+class RecordatoriosTest(TestCase):
+    def setUp(self):
+        self.cliente = User.objects.create_user("hotel", "h@e.cl", "x", role="user")
+        User.objects.create_user("jefe", "jefe@e.cl", "x", role="admin")
+
+    def _cargado(self, year, month, cuando, **extra):
+        registro, _ = services.registrar_consumo(user=self.cliente, year=year, month=month, m3_gas=1, **extra)
+        GasConsumption.objects.filter(pk=registro.pk).update(
+            creado=timezone.make_aware(datetime.datetime.combine(cuando, datetime.time(10)))
+        )
+
+    def test_fecha_habitual_por_historial(self):
+        from . import recordatorios
+
+        # Carga cerca del día 12 del mes siguiente (42 días tras el inicio de agosto, etc.).
+        self._cargado(2026, "ago", datetime.date(2026, 9, 12))
+        self._cargado(2026, "sep", datetime.date(2026, 10, 13))
+        self._cargado(2026, "oct", datetime.date(2026, 11, 11))
+        p = recordatorios.pendiente(self.cliente)
+        self.assertEqual((p.year, p.month, p.base), (2026, "nov", "historial"))
+        self.assertEqual(p.esperado, datetime.date(2026, 12, 13))
+
+    def test_sin_historial_usa_emision_o_defecto(self):
+        from . import recordatorios
+
+        services.registrar_consumo(user=self.cliente, year=2026, month="oct", m3_gas=1,
+                                   fecha_emision=datetime.date(2026, 11, 20))
+        p = recordatorios.pendiente(self.cliente)
+        self.assertEqual(p.base, "emision")
+        self.assertEqual(p.esperado, datetime.date(2026, 11, 1) + datetime.timedelta(days=53))
+        GasConsumption.objects.update(fecha_emision=None)
+        self.assertEqual(recordatorios.pendiente(self.cliente).base, "defecto")
+
+    def test_avisos_limitados_y_escalamiento(self):
+        from . import recordatorios
+
+        self._cargado(2026, "ago", datetime.date(2026, 9, 10))
+        self._cargado(2026, "sep", datetime.date(2026, 10, 10))
+        # Esperado: 1 nov + 40 días = 11/12 (mediana de 40 y 39 → 40).
+        esperado = recordatorios.pendiente(self.cliente).esperado
+        dia = lambda n: esperado + datetime.timedelta(days=n)  # noqa: E731
+
+        self.assertEqual(recordatorios.ejecutar(dia(1)).clientes, [])          # aún en la gracia
+        self.assertEqual(len(recordatorios.ejecutar(dia(2)).clientes), 1)      # 1er aviso
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Recordatorio: registra tu consumo de Octubre 2026", mail.outbox[0].subject)
+        self.assertIn("/panel/usuario/", mail.outbox[0].body)
+        self.assertEqual(recordatorios.ejecutar(dia(3)).clientes, [])          # espera ESPACIO días
+        self.assertEqual(len(recordatorios.ejecutar(dia(6)).clientes), 1)      # 2º aviso
+        r = recordatorios.ejecutar(dia(7))
+        self.assertEqual(r.clientes, [])                                       # tope de 2
+        self.assertEqual([p.user for p in r.admin], [self.cliente])            # se avisa al admin
+        self.assertEqual(mail.outbox[-1].to, ["jefe@e.cl"])
+        self.assertIn("hotel", mail.outbox[-1].body)
+        self.assertEqual(recordatorios.ejecutar(dia(30)).admin, [])            # una sola vez
+        self.assertEqual(len(mail.outbox), 3)
+
+    def test_cargar_el_mes_detiene_los_avisos_y_respeta_la_preferencia(self):
+        from . import recordatorios
+
+        self._cargado(2026, "sep", datetime.date(2026, 10, 10))
+        hoy = datetime.date(2026, 12, 20)
+        self.assertEqual(len(recordatorios.ejecutar(hoy, enviar=False).clientes), 1)
+        self.assertEqual(len(mail.outbox), 0)                                  # simular no envía
+        services.registrar_consumo(user=self.cliente, year=2026, month="oct", m3_gas=2)
+        self.assertEqual(recordatorios.pendiente(self.cliente).month, "nov")
+        Profile.objects.filter(user=self.cliente).update(recordatorios_activos=False)
+        self.assertEqual(recordatorios.ejecutar(datetime.date(2027, 3, 1)).clientes, [])
+
+    def test_comando(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        self._cargado(2026, "sep", datetime.date(2026, 10, 10))
+        salida = StringIO()
+        call_command("enviar_recordatorios", "--simular", "--fecha", "2026-12-20", stdout=salida)
+        self.assertIn("Se enviaría al cliente hotel: Octubre 2026", salida.getvalue())
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_el_cliente_puede_desactivarlos(self):
+        self.client.force_login(self.cliente)
+        r = self.client.post(reverse("save_prefs"), {"recordatorios_activos": False},
+                             content_type="application/json")
+        self.assertEqual(r.json(), {"ok": True})
+        self.assertFalse(Profile.objects.get(user=self.cliente).recordatorios_activos)
+        # Guardar otras preferencias no los reactiva ni los apaga.
+        self.client.post(reverse("save_prefs"), {"report_format": "csv"}, content_type="application/json")
+        self.assertFalse(Profile.objects.get(user=self.cliente).recordatorios_activos)
+
+    def test_creado_se_fija_solo_al_crear(self):
+        registro, _ = services.registrar_consumo(user=self.cliente, year=2026, month="oct", m3_gas=1)
+        primero = registro.creado
+        self.assertIsNotNone(primero)
+        registro, _ = services.registrar_consumo(user=self.cliente, year=2026, month="oct", m3_water=3)
+        self.assertEqual(registro.creado, primero)

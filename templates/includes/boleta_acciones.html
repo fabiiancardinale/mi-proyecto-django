@@ -1,0 +1,26 @@
+{% comment %}
+  Boletas de un mes en la tabla de registros: una por archivo (ver / quitar)
+  y el clip para agregar más. Los archivos se envían apenas se eligen
+  (ver ui.js: .js-subir-boleta).
+    {% include "includes/boleta_acciones.html" with f=fila %}   (f = services.FilaHistorial)
+{% endcomment %}
+{% if f.id %}
+<div class="boleta-acciones">
+  {% for b in f.boletas %}
+    <span class="boleta-item">
+      <a class="btn btn-sm btn-icon btn-ghost tiene-boleta" href="{% url 'ver_boleta' b %}" target="_blank" rel="noopener" title="Ver boleta {{ forloop.counter }}" aria-label="Ver boleta {{ forloop.counter }} de {{ f.month_label }} {{ f.year }}"><i class="fas fa-file-invoice"></i>{% if f.boletas|length > 1 %}<small>{{ forloop.counter }}</small>{% endif %}</a>
+      <form method="post" action="{% url 'quitar_boleta' b %}" data-confirmar="¿Quitar la boleta {{ forloop.counter }} de {{ f.month_label }} {{ f.year }}?">
+        {% csrf_token %}
+        <button type="submit" class="quitar" title="Quitar boleta {{ forloop.counter }}" aria-label="Quitar boleta {{ forloop.counter }} de {{ f.month_label }} {{ f.year }}"><i class="fas fa-xmark"></i></button>
+      </form>
+    </span>
+  {% endfor %}
+  <form method="post" action="{% url 'subir_boleta' f.id %}" enctype="multipart/form-data" class="js-subir-boleta">
+    {% csrf_token %}
+    <label class="btn btn-sm btn-icon btn-ghost" title="Agregar boletas">
+      <i class="fas fa-paperclip"></i><span class="sr-only">Agregar boletas a {{ f.month_label }} {{ f.year }}</span>
+      <input type="file" name="archivo" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,application/pdf,image/*" hidden>
+    </label>
+  </form>
+</div>
+{% endif %}
