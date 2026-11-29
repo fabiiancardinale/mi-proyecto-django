@@ -63,6 +63,14 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
+# Solo desarrollo: la IP del PC en la red Wi-Fi, para probar la app o la web
+# desde un teléfono real (cada uno la pone en su .env.local). Con DEBUG apagado
+# se ignora, así no se cuela en producción.
+if DEBUG:
+    for _ip in env_list("DJANGO_IP_LOCAL"):
+        ALLOWED_HOSTS.append(_ip)
+        CSRF_TRUSTED_ORIGINS.append(f"http://{_ip}:8000")
+
 # Endurecimiento que reportaba `manage.py check --deploy`.
 # Solo se activa fuera de desarrollo para no romper el trabajo local en http.
 if not DEBUG:

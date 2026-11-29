@@ -20,6 +20,7 @@ media/
 .env
 .env.*
 !.env.example
+!.env.local.example
 
 # Exportaciones de links (pueden contener datos de clientes)
 links_*.csv

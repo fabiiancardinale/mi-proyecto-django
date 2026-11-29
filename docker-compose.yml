@@ -32,7 +32,7 @@ services:
 
   web:
     build: .
-    # Claves de servicios externos para probar en local (ANTHROPIC_API_KEY).
+    # Ajustes de cada PC (clave de la IA, IP para el teléfono): ver .env.local.example.
     # El archivo no se sube a git; si no existe, se ignora.
     env_file:
       - path: .env.local
@@ -41,7 +41,9 @@ services:
     environment:
       DJANGO_SECRET_KEY: solo-para-desarrollo-local-no-usar-en-produccion
       DJANGO_DEBUG: "True"
-      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,0.0.0.0,10.0.2.2   # 10.0.2.2 = el PC visto desde el emulador de Android
+      # 10.0.2.2 = el PC visto desde el emulador. Para un teléfono real, la IP del
+      # PC va en .env.local (DJANGO_IP_LOCAL), porque cambia en cada PC.
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,0.0.0.0,10.0.2.2
       DJANGO_CSRF_TRUSTED_ORIGINS: http://localhost:8000,http://127.0.0.1:8000
       DJANGO_COOKIES_SEGURAS: "False"
       DJANGO_SSL_REDIRECT: "False"

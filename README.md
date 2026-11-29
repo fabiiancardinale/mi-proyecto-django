@@ -23,6 +23,40 @@ El código se monta en el contenedor: al guardar un archivo, el servidor se
 recarga solo. MySQL queda accesible desde el PC en `localhost:3307`
 (usuario `ematel`, clave `ematel-local`). Son claves solo de desarrollo.
 
+Los ajustes propios de cada PC van en `.env.local` (no se sube a git):
+copia `.env.local.example` como `.env.local` y complétalo.
+
+### Probar la app en un teléfono contra el servidor local
+
+Así se prueba todo sin tocar el servidor de producción.
+
+1. El teléfono y el PC deben estar en la misma red Wi-Fi.
+2. Busca la IP del PC (`ipconfig` → "Dirección IPv4", por ejemplo `192.168.1.50`)
+   y ponla en `.env.local`: `DJANGO_IP_LOCAL=192.168.1.50`. Luego `docker compose up -d`.
+3. Compila el APK apuntando a esa IP:
+
+   ```bash
+   cd app_movil
+   flutter build apk --release --dart-define=API_URL=http://192.168.1.50:8000
+   ```
+
+   El APK queda en `app_movil/build/app/outputs/flutter-apk/app-release.apk`.
+   Pásalo al teléfono (cable, Drive, WhatsApp) e instálalo aceptando
+   "instalar apps de origen desconocido".
+4. Entra con `hotel` o `admin` (clave `demo1234`, de `datos_demo`).
+
+Si no conecta, prueba primero `http://192.168.1.50:8000` en el navegador del
+teléfono. Si tampoco carga, es el firewall de Windows (pasa con redes marcadas
+como "Pública"); en PowerShell como administrador:
+
+```powershell
+New-NetFirewallRule -DisplayName "EMATEL local 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Any
+```
+
+Si la IP del PC cambia, no hace falta otro APK: en la pantalla de inicio de
+sesión de la app, el campo "Servidor" permite escribir la nueva. Solo hay que
+actualizar `DJANGO_IP_LOCAL` y repetir `docker compose up -d`.
+
 ## Ver el proyecto en local sin Docker
 
 Requiere Python 3.10 o superior. No necesitas MySQL: en local se usa SQLite.
