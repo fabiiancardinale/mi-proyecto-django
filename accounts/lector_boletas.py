@@ -171,9 +171,9 @@ def _bloques(archivos) -> list[dict]:
 
 def consultar_ia(archivos) -> tuple[dict, dict]:
     """Devuelve (lectura cruda según ESQUEMA, uso de tokens)."""
+    cliente = _cliente()  # primero: avisa claro si falta la clave o la librería
     import anthropic
 
-    cliente = _cliente()
     try:
         r = cliente.messages.create(
             model=settings.LECTOR_BOLETAS_MODELO,

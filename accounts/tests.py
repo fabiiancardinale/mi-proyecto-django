@@ -1703,6 +1703,16 @@ class LectorBoletasTest(_ConMediaTemporal):
         self.assertContains(pagina, 'data-modo="boletas"')
         self.assertContains(pagina, 'data-modo-panel="manual" hidden')   # parte en Subir boletas
 
+    def test_sin_la_libreria_avisa_en_vez_de_error_500(self):
+        import sys
+        import unittest.mock as mock
+
+        self.client.force_login(self.cliente)
+        with self.settings(ANTHROPIC_API_KEY="sk-prueba"), mock.patch.dict(sys.modules, {"anthropic": None}):
+            r = self.client.post(reverse("leer_boletas"), {"archivo": [_pdf()]})
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("anthropic", r.json()["error"])
+
     def test_fallo_del_servicio_se_informa(self):
         import unittest.mock as mock
 
