@@ -43,6 +43,9 @@ urlpatterns = [
     path("usuarios/<int:pk>/", views.usuario_detalle, name="usuario_detalle"),
     path("usuarios/<int:pk>/editar/", views.editar_usuario, name="usuario_editar"),
     path("usuarios/<int:pk>/eliminar/", views.eliminar_usuario, name="usuario_eliminar"),
+    path("usuarios/<int:pk>/notificaciones/", views.guardar_notificaciones, name="guardar_notificaciones"),
+    path("usuarios/<int:pk>/reporte/enviar/", views.enviar_reporte_cliente, name="enviar_reporte_cliente"),
+    path("configuracion/", views.configuracion, name="configuracion"),
 
     # Reportes y preferencias
     path("prefs/save/", views.save_prefs, name="save_prefs"),

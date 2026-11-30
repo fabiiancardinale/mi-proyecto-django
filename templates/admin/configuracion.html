@@ -1,0 +1,96 @@
+{% extends "layouts/app.html" %}
+
+{% block title %}Configuración{% endblock %}
+
+{% block content %}
+
+<header class="page-head">
+  <div>
+    <div class="eyebrow"><i class="fas fa-shield-halved"></i> Administración</div>
+    <h1>Configuración</h1>
+    <p class="sub">Recordatorios de carga, reportes automáticos y avisos al administrador. Lo de cada cliente se ajusta en su ficha, pestaña Notificaciones.</p>
+  </div>
+</header>
+
+{% if not correo_configurado %}
+  <div class="alert alert-warning">
+    <i class="fas fa-triangle-exclamation"></i>
+    <div><strong>El envío de correos no está configurado en este servidor.</strong> Los avisos y reportes se registran, pero el correo solo queda en el log. Se activa con las variables EMAIL_* del <code>.env</code>.</div>
+  </div>
+{% endif %}
+
+<div class="kpi-grid">
+  <article class="kpi">
+    <div class="kpi-top"><span class="kpi-icon"><i class="fas fa-users"></i></span> Clientes activos</div>
+    <div class="kpi-value">{{ conteo.clientes }}</div>
+  </article>
+  <article class="kpi">
+    <div class="kpi-top"><span class="kpi-icon ok"><i class="fas fa-bell"></i></span> Con recordatorios</div>
+    <div class="kpi-value">{{ conteo.recordatorios }}</div>
+  </article>
+  <article class="kpi">
+    <div class="kpi-top"><span class="kpi-icon cost"><i class="fas fa-file-lines"></i></span> Con reporte automático</div>
+    <div class="kpi-value">{{ conteo.reportes }}</div>
+  </article>
+  <article class="kpi">
+    <div class="kpi-top"><span class="kpi-icon warn"><i class="fas fa-paper-plane"></i></span> Envíos de hoy</div>
+    <div class="kpi-value">{{ envios_hoy }}</div>
+    <div class="kpi-sub">{% if hoy.admin %}+ aviso al admin por {{ hoy.admin|length }}{% else %}pendientes por enviar{% endif %}</div>
+  </article>
+</div>
+
+<div class="layout-halves">
+  <form method="post" class="card" novalidate>
+    {% csrf_token %}
+    <div class="card-head"><div><h2><i class="fas fa-sliders"></i> Reglas</h2></div></div>
+    <div class="card-body stack">
+      {% include "includes/form_errors.html" with form=form %}
+
+      <div class="modal-section">Recordatorios de carga</div>
+      <div class="form-grid cols-2">
+        {% include "includes/field.html" with field=form.recordatorio_gracia ayuda="Después de la fecha habitual de carga del cliente." %}
+        {% include "includes/field.html" with field=form.recordatorio_espacio %}
+        {% include "includes/field.html" with field=form.recordatorio_maximo ayuda="0 = no recordar al cliente." %}
+        {% include "includes/field.html" with field=form.recordatorio_escalar %}
+      </div>
+
+      <div class="modal-section">Avisos al administrador</div>
+      {% include "includes/field.html" with field=form.correos_admin ayuda=form.correos_admin.help_text %}
+      {% if not config.correos_admin %}
+        <p class="help">Hoy se envían a: {{ admins_por_defecto|join:", "|default:"(ningún administrador tiene correo)" }}</p>
+      {% endif %}
+
+      <div class="modal-section">Reportes automáticos</div>
+      <label class="check">{{ form.reportes_activos }} <span>{{ form.reportes_activos.label }}</span></label>
+      {% include "includes/field.html" with field=form.dia_envio_reportes ayuda=form.dia_envio_reportes.help_text %}
+      <p class="help">Mensual: el mes recién cerrado. Trimestral: en enero, abril, julio y octubre, el trimestre recién cerrado. La frecuencia y el correo de cada cliente están en su ficha.</p>
+    </div>
+    <div class="card-foot"><button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk"></i> Guardar configuración</button></div>
+  </form>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2><i class="fas fa-calendar-day"></i> Lo que se enviará hoy</h2>
+        <p class="sub">La tarea diaria corre una vez al día en el servidor</p>
+      </div>
+    </div>
+    {% if hoy.recordatorios or hoy.admin or hoy.reportes %}
+      <ul class="historial-envios">
+        {% for p in hoy.recordatorios %}
+          <li><span class="badge badge-warn">Recordatorio</span><span><a href="{% url 'usuario_detalle' p.user.pk %}#notificaciones">{{ p.user.username }}</a> <span class="muted">· {{ p.etiqueta|lower }}, se esperaba el {{ p.esperado|date:"d/m" }}</span></span></li>
+        {% endfor %}
+        {% for p in hoy.admin %}
+          <li><span class="badge badge-danger">Al admin</span><span><a href="{% url 'usuario_detalle' p.user.pk %}#notificaciones">{{ p.user.username }}</a> <span class="muted">· {{ p.etiqueta|lower }} sin cargar</span></span></li>
+        {% endfor %}
+        {% for p in hoy.reportes %}
+          <li><span class="badge badge-info">Reporte</span><span><a href="{% url 'usuario_detalle' p.user.pk %}#notificaciones">{{ p.user.username }}</a> <span class="muted">· {{ p.periodo.etiqueta }} → {{ p.destino }}</span></span></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="card-body"><div class="empty-state"><i class="fas fa-check"></i>Hoy no hay recordatorios ni reportes pendientes.</div></div>
+    {% endif %}
+  </section>
+</div>
+
+{% endblock %}

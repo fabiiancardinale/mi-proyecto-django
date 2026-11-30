@@ -278,3 +278,77 @@ class RecordatorioEnviado(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user.username} · {self.month} {self.year} · {self.tipo}"
+
+
+# ---------------------------------------------------------------------------
+class ConfiguracionAvisos(models.Model):
+    """Ajustes generales de correos y alertas (una sola fila, pk=1).
+    Se editan en Panel → Configuración."""
+
+    correos_admin = models.TextField(
+        "Correos que reciben los avisos de administrador", blank=True,
+        help_text="Uno por línea o separados por coma. Vacío = todos los administradores con correo.",
+    )
+    recordatorio_gracia = models.PositiveSmallIntegerField(
+        "Días de espera antes del primer recordatorio", default=2
+    )
+    recordatorio_espacio = models.PositiveSmallIntegerField(
+        "Días entre un recordatorio y el siguiente", default=4
+    )
+    recordatorio_maximo = models.PositiveSmallIntegerField(
+        "Máximo de recordatorios al cliente por mes", default=2
+    )
+    recordatorio_escalar = models.PositiveSmallIntegerField(
+        "Días de atraso para avisar al administrador", default=7
+    )
+    reportes_activos = models.BooleanField("Enviar reportes automáticos", default=True)
+    dia_envio_reportes = models.PositiveSmallIntegerField(
+        "Día del mes en que se envían los reportes", default=5,
+        help_text="Da tiempo a que lleguen y se carguen las boletas del mes que se reporta.",
+    )
+
+    class Meta:
+        verbose_name = "Configuración de avisos"
+        verbose_name_plural = "Configuración de avisos"
+
+    def __str__(self) -> str:
+        return "Configuración de avisos"
+
+    @classmethod
+    def actual(cls) -> "ConfiguracionAvisos":
+        config, _ = cls.objects.get_or_create(pk=1)
+        return config
+
+    @property
+    def lista_correos_admin(self) -> list[str]:
+        import re
+        return [c for c in re.split(r"[\s,;]+", self.correos_admin or "") if c]
+
+
+# ---------------------------------------------------------------------------
+class ReporteEnviado(models.Model):
+    """Cada reporte de consumo enviado por correo (automático o a mano)."""
+
+    class Tipo(models.TextChoices):
+        AUTOMATICO = "auto", "Automático"
+        MANUAL = "manual", "Manual"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reportes_enviados"
+    )
+    periodo = models.CharField("Periodo", max_length=20, blank=True)  # "2026-11" o "2026-T4"
+    tipo = models.CharField(max_length=10, choices=Tipo.choices)
+    destino = models.EmailField("Enviado a")
+    formato = models.CharField(max_length=4)
+    enviado = models.DateTimeField(default=timezone.now)
+    ok = models.BooleanField(default=True)
+    error = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        verbose_name = "Reporte enviado"
+        verbose_name_plural = "Reportes enviados"
+        ordering = ["-enviado"]
+        indexes = [models.Index(fields=["user", "periodo"], name="reporte_periodo_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.user.username} · {self.periodo or 'manual'} · {self.destino}"

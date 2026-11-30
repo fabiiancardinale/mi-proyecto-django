@@ -1,0 +1,79 @@
+{% comment %}
+  Pestaña "Notificaciones" de la ficha del cliente (admin/cliente.html).
+  Contexto: cliente, perfil, notif_form, config, envios, proximo_reporte,
+  pendiente, base_fecha (views._contexto_notificaciones).
+{% endcomment %}
+<div class="layout-halves">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2><i class="fas fa-envelope-open-text"></i> Correos y reportes</h2>
+        <p class="sub">El cliente también puede cambiarlos en «Mi sitio y reportes»</p>
+      </div>
+    </div>
+    <form method="post" action="{% url 'guardar_notificaciones' cliente.pk %}" class="card-body stack-sm" novalidate>
+      {% csrf_token %}
+      {% include "includes/field.html" with field=notif_form.report_email ayuda="Si queda vacío se usa el email de la cuenta." %}
+      <div class="form-grid cols-2">
+        {% include "includes/field.html" with field=notif_form.report_frequency %}
+        {% include "includes/field.html" with field=notif_form.report_format %}
+      </div>
+      <label class="check">
+        {{ notif_form.recordatorios_activos }}
+        <span>{{ notif_form.recordatorios_activos.label }}</span>
+      </label>
+      <div class="row">
+        <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk"></i> Guardar</button>
+      </div>
+    </form>
+    <div class="card-foot notif-envio">
+      <div>
+        <strong>Reporte automático:</strong>
+        {% if not config.reportes_activos %}<span class="muted">desactivados para todos en Configuración</span>
+        {% elif proximo_reporte %}próximo envío el {{ proximo_reporte|date:"d/m/Y" }}
+        {% else %}<span class="muted">no se envía</span>{% endif %}
+      </div>
+      <form method="post" action="{% url 'enviar_reporte_cliente' cliente.pk %}" data-confirmar="¿Enviar ahora el reporte {% now 'Y' %} a {{ perfil.report_email|default:cliente.email|default:'(sin correo)' }}?">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm"><i class="fas fa-paper-plane"></i> Enviar reporte ahora</button>
+      </form>
+    </div>
+  </section>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><div><h2><i class="fas fa-bell"></i> Recordatorios de carga</h2></div></div>
+      <table class="kv-table">
+        <tr><th>Estado</th><td>{% if perfil.recordatorios_activos %}<span class="badge badge-ok">Activados</span>{% else %}<span class="badge">Desactivados</span>{% endif %}</td></tr>
+        <tr><th>Próxima carga</th><td>
+          {% if pendiente %}{{ pendiente.esperado|date:"d/m/Y" }} <span class="muted">· {{ pendiente.etiqueta|lower }}</span>
+          <div class="help">{{ base_fecha }}</div>
+          {% else %}<span class="muted">Sin registros aún</span>{% endif %}
+        </td></tr>
+        <tr><th>Reglas</th><td class="help">
+          1er aviso {{ config.recordatorio_gracia }} día{{ config.recordatorio_gracia|pluralize }} después,
+          cada {{ config.recordatorio_espacio }} días, máximo {{ config.recordatorio_maximo }};
+          al admin a los {{ config.recordatorio_escalar }} días.
+          <a href="{% url 'configuracion' %}">Cambiar</a>
+        </td></tr>
+      </table>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><div><h2><i class="fas fa-clock-rotate-left"></i> Historial de envíos</h2></div></div>
+      {% if envios %}
+        <ul class="historial-envios">
+          {% for e in envios %}
+            <li>
+              <span class="fecha">{{ e.fecha|date:"d/m/Y H:i" }}</span>
+              <span><strong>{{ e.tipo }}</strong> <span class="muted">{{ e.detalle }}</span>
+                {% if not e.ok %}<span class="badge badge-danger" title="{{ e.error }}">Falló</span>{% endif %}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="card-body"><p class="muted">Todavía no se le ha enviado nada.</p></div>
+      {% endif %}
+    </section>
+  </div>
+</div>

@@ -1806,7 +1806,7 @@ class RecordatoriosTest(TestCase):
         self.assertEqual(recordatorios.ejecutar(dia(1)).clientes, [])          # aún en la gracia
         self.assertEqual(len(recordatorios.ejecutar(dia(2)).clientes), 1)      # 1er aviso
         self.assertEqual(len(mail.outbox), 1)
-        self.assertIn("Recordatorio: registra tu consumo de Octubre 2026", mail.outbox[0].subject)
+        self.assertIn("Recordatorio: registra tu consumo de octubre 2026", mail.outbox[0].subject)
         self.assertIn("/panel/usuario/", mail.outbox[0].body)
         self.assertEqual(recordatorios.ejecutar(dia(3)).clientes, [])          # espera ESPACIO días
         self.assertEqual(len(recordatorios.ejecutar(dia(6)).clientes), 1)      # 2º aviso
@@ -1857,3 +1857,208 @@ class RecordatoriosTest(TestCase):
         self.assertIsNotNone(primero)
         registro, _ = services.registrar_consumo(user=self.cliente, year=2026, month="oct", m3_water=3)
         self.assertEqual(registro.creado, primero)
+
+
+# ---------------------------------------------------------------------------
+# Notificaciones del cliente, configuración general y reportes automáticos
+# ---------------------------------------------------------------------------
+class NotificacionesYConfiguracionTest(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user("jefe", "jefe@e.cl", "x", role="admin")
+        self.cliente = User.objects.create_user("hotel", "h@e.cl", "x", role="user")
+        self.client.force_login(self.admin)
+
+    def test_pestana_notificaciones_guarda(self):
+        r = self.client.get(reverse("usuario_detalle", args=[self.cliente.pk]))
+        self.assertContains(r, 'data-pestana="notificaciones"')
+        self.assertContains(r, reverse("guardar_notificaciones", args=[self.cliente.pk]))
+        r = self.client.post(reverse("guardar_notificaciones", args=[self.cliente.pk]), {
+            "report_email": "reportes@hotel.cl", "report_frequency": "q", "report_format": "csv",
+        })
+        self.assertRedirects(r, reverse("usuario_detalle", args=[self.cliente.pk]) + "#notificaciones",
+                             fetch_redirect_response=False)
+        p = Profile.objects.get(user=self.cliente)
+        self.assertEqual((p.report_email, p.report_frequency, p.report_format), ("reportes@hotel.cl", "q", "csv"))
+        self.assertFalse(p.recordatorios_activos)          # casilla sin marcar
+
+    def test_correo_invalido_no_se_guarda(self):
+        r = self.client.post(reverse("guardar_notificaciones", args=[self.cliente.pk]), {
+            "report_email": "no-es-correo", "report_frequency": "m", "report_format": "pdf",
+            "recordatorios_activos": "on",
+        }, follow=True)
+        self.assertContains(r, "correo")
+        self.assertEqual(Profile.objects.get(user=self.cliente).report_frequency, "off")
+
+    def test_enviar_reporte_ahora(self):
+        from django.core import mail
+
+        from .models import ReporteEnviado
+
+        services.registrar_consumo(user=self.cliente, year=timezone.localdate().year, month="ene", m3_gas=5)
+        r = self.client.post(reverse("enviar_reporte_cliente", args=[self.cliente.pk]), follow=True)
+        self.assertContains(r, "Reporte enviado a h@e.cl")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(len(mail.outbox[0].attachments), 1)
+        envio = ReporteEnviado.objects.get()
+        self.assertEqual((envio.tipo, envio.ok), ("manual", True))
+        r = self.client.get(reverse("usuario_detalle", args=[self.cliente.pk]))
+        self.assertContains(r, "Reporte manual")
+
+    def test_solo_admin(self):
+        self.client.force_login(self.cliente)
+        self.assertNotEqual(self.client.get(reverse("configuracion")).status_code, 200)
+        self.client.post(reverse("guardar_notificaciones", args=[self.cliente.pk]),
+                         {"report_frequency": "m", "report_format": "pdf"})
+        self.assertEqual(Profile.objects.get(user=self.cliente).report_frequency, "off")
+
+    def test_configuracion_guarda_y_valida(self):
+        from .models import ConfiguracionAvisos
+
+        url = reverse("configuracion")
+        self.assertContains(self.client.get(url), "Lo que se enviará hoy")
+        datos = {"correos_admin": "a@e.cl, b@e.cl", "recordatorio_gracia": 3, "recordatorio_espacio": 5,
+                 "recordatorio_maximo": 1, "recordatorio_escalar": 10, "reportes_activos": "on",
+                 "dia_envio_reportes": 3}
+        self.assertRedirects(self.client.post(url, datos), url)
+        c = ConfiguracionAvisos.actual()
+        self.assertEqual(c.lista_correos_admin, ["a@e.cl", "b@e.cl"])
+        self.assertEqual((c.recordatorio_gracia, c.dia_envio_reportes), (3, 3))
+
+        r = self.client.post(url, dict(datos, correos_admin="malo", dia_envio_reportes=31, recordatorio_escalar=1))
+        self.assertContains(r, "Correo no válido: malo")
+        self.assertContains(r, "entre 1 y 28")
+        self.assertContains(r, "después del primer recordatorio")
+
+    def test_recordatorios_usan_la_configuracion(self):
+        from django.core import mail
+
+        from . import recordatorios
+        from .models import ConfiguracionAvisos
+
+        services.registrar_consumo(user=self.cliente, year=2026, month="sep", m3_gas=1)
+        esperado = recordatorios.pendiente(self.cliente).esperado
+        ConfiguracionAvisos.objects.update_or_create(pk=1, defaults={
+            "recordatorio_gracia": 5, "recordatorio_maximo": 1, "recordatorio_escalar": 6,
+            "correos_admin": "solo@e.cl",
+        })
+        dia = lambda n: esperado + datetime.timedelta(days=n)  # noqa: E731
+        self.assertEqual(recordatorios.ejecutar(dia(4)).clientes, [])           # gracia de 5
+        self.assertEqual(len(recordatorios.ejecutar(dia(5)).clientes), 1)
+        r = recordatorios.ejecutar(dia(9))
+        self.assertEqual(r.clientes, [])                                         # máximo 1
+        self.assertEqual(len(r.admin), 1)
+        self.assertEqual(mail.outbox[-1].to, ["solo@e.cl"])
+
+
+class ReportesAutomaticosTest(TestCase):
+    def setUp(self):
+        self.cliente = User.objects.create_user("hotel", "h@e.cl", "x", role="user")
+        Profile.objects.filter(user=self.cliente).update(report_frequency="m", report_email="r@e.cl")
+        services.registrar_consumo(user=self.cliente, year=2026, month="nov", m3_gas=10)
+
+    def test_periodos(self):
+        from . import reportes_auto as ra
+
+        p = ra.periodo_a_enviar("m", datetime.date(2026, 12, 5), 5)
+        self.assertEqual((p.clave, p.anio, p.etiqueta), ("2026-11", 2026, "noviembre 2026"))
+        self.assertIsNone(ra.periodo_a_enviar("m", datetime.date(2026, 12, 4), 5))   # aún no es el día
+        p = ra.periodo_a_enviar("m", datetime.date(2027, 1, 5), 5)
+        self.assertEqual((p.clave, p.anio), ("2026-12", 2026))                      # diciembre del año anterior
+        self.assertIsNone(ra.periodo_a_enviar("q", datetime.date(2026, 12, 5), 5))  # trimestral: ene/abr/jul/oct
+        p = ra.periodo_a_enviar("q", datetime.date(2027, 1, 6), 5)
+        self.assertEqual((p.clave, p.etiqueta), ("2026-T4", "octubre a diciembre 2026"))
+        self.assertIsNone(ra.periodo_a_enviar("off", datetime.date(2027, 1, 6), 5))
+        self.assertEqual(ra.proximo_envio("m", datetime.date(2026, 11, 30), 5), datetime.date(2026, 12, 5))
+        self.assertEqual(ra.proximo_envio("q", datetime.date(2026, 11, 30), 5), datetime.date(2027, 1, 5))
+
+    def test_envia_una_vez_por_periodo(self):
+        from django.core import mail
+
+        from . import reportes_auto as ra
+        from .models import ConfiguracionAvisos, ReporteEnviado
+
+        self.assertEqual(len(ra.ejecutar(datetime.date(2026, 12, 5))), 1)
+        self.assertEqual(mail.outbox[0].to, ["r@e.cl"])
+        self.assertIn("noviembre 2026", mail.outbox[0].subject)
+        self.assertEqual(ReporteEnviado.objects.get().periodo, "2026-11")
+        self.assertEqual(ra.ejecutar(datetime.date(2026, 12, 6)), [])               # ya enviado
+        self.assertEqual(len(mail.outbox), 1)
+        ConfiguracionAvisos.objects.update_or_create(pk=1, defaults={"reportes_activos": False})
+        self.assertEqual(ra.ejecutar(datetime.date(2027, 1, 5)), [])
+
+    def test_si_falla_se_registra_y_se_reintenta(self):
+        import unittest.mock as mock
+
+        from . import reportes_auto as ra
+        from .models import ReporteEnviado
+
+        with mock.patch("accounts.reportes_auto.EmailMessage.send", side_effect=OSError("SMTP caído")):
+            ra.ejecutar(datetime.date(2026, 12, 5))
+        fallido = ReporteEnviado.objects.get()
+        self.assertFalse(fallido.ok)
+        self.assertIn("SMTP caído", fallido.error)
+        self.assertEqual(len(ra.ejecutar(datetime.date(2026, 12, 6))), 1)          # se reintenta
+
+    def test_comando_tareas_diarias(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        salida = StringIO()
+        call_command("tareas_diarias", "--simular", "--fecha", "2026-12-05", stdout=salida)
+        self.assertIn("Se enviaría reporte a hotel (r@e.cl): noviembre 2026", salida.getvalue())
+
+
+class RecordatorioUsaCorreoDeAvisosTest(TestCase):
+    def test_el_recordatorio_va_al_correo_de_la_ficha(self):
+        from django.core import mail
+
+        from . import recordatorios
+
+        cliente = User.objects.create_user("hotel", "cuenta@e.cl", "x", role="user")
+        Profile.objects.filter(user=cliente).update(report_email="avisos@e.cl")
+        services.registrar_consumo(user=cliente, year=2026, month="sep", m3_gas=1)
+        esperado = recordatorios.pendiente(cliente).esperado
+        recordatorios.ejecutar(esperado + datetime.timedelta(days=3))
+        self.assertEqual(mail.outbox[0].to, ["avisos@e.cl"])
+
+
+class ReportePdfAntesDespuesTest(TestCase):
+    def setUp(self):
+        self.cliente = User.objects.create_user("hotel", "h@e.cl", "x", role="user")
+        for anio, gas, costo in ((2025, 200, 1000), (2026, 150, 900)):
+            for mes in ("jun", "jul", "ago"):
+                services.registrar_consumo(user=self.cliente, year=anio, month=mes, m3_gas=gas, cost=costo)
+
+    @staticmethod
+    def _paginas(pdf: bytes) -> int:
+        import re
+        return len(re.findall(rb"/Type /Page\b", pdf))
+
+    def test_sin_puesta_en_marcha_no_agrega_la_seccion(self):
+        from . import reports
+
+        pdf = reports.construir_pdf(self.cliente, 2026)
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        self.assertEqual(self._paginas(pdf), 1)
+
+    def test_con_puesta_en_marcha_agrega_comparativa_y_grafico(self):
+        import unittest.mock as mock
+
+        from . import reports, services as srv
+
+        Profile.objects.filter(user=self.cliente).update(fecha_puesta_marcha=datetime.date(2026, 5, 10))
+        self.cliente.refresh_from_db()
+        with mock.patch("accounts.services.antes_despues", wraps=srv.antes_despues) as espia:
+            pdf = reports.construir_pdf(self.cliente, 2026)
+        espia.assert_called_once()
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        self.assertGreaterEqual(len(pdf), len(reports.construir_pdf(User.objects.create_user("otro", "", "x"), 2026)))
+
+    def test_formatos_chilenos(self):
+        from . import reports
+
+        self.assertEqual(reports._num(1234567.85, 1), "1.234.567,9")
+        self.assertEqual(reports._pesos(6445906), "$6.445.906")
+        self.assertEqual(reports._pct(-25.8), "−25,8%")
+        self.assertEqual(reports._pct(None), "—")

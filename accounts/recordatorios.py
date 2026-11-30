@@ -7,11 +7,11 @@ anteriores). Si todavía no hay historial suficiente, se estima con la fecha
 de emisión de sus boletas y, si tampoco hay, se usa el día 10 del mes
 siguiente.
 
-Reglas (configurables abajo):
+Reglas (se ajustan en Panel → Configuración, ConfiguracionAvisos):
 
-* El primer aviso al cliente sale ``GRACIA`` días después de la fecha habitual.
-* Si sigue pendiente, se repite cada ``ESPACIO`` días, hasta ``MAX_CLIENTE`` avisos.
-* ``ESCALAR`` días después de la fecha habitual se avisa a los administradores
+* El primer aviso al cliente sale ``recordatorio_gracia`` días después de la fecha habitual.
+* Si sigue pendiente, se repite cada ``recordatorio_espacio`` días, hasta ``recordatorio_maximo`` avisos.
+* ``recordatorio_escalar`` días después de la fecha habitual se avisa a los administradores
   (una vez por cliente y mes).
 
 Lo ejecuta una vez al día ``python manage.py enviar_recordatorios``.
@@ -30,12 +30,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import months
-from .models import GasConsumption, RecordatorioEnviado, User
+from .models import ConfiguracionAvisos, GasConsumption, RecordatorioEnviado, User
 
-GRACIA = 2
-ESPACIO = 4
-MAX_CLIENTE = 2
-ESCALAR = 7
 DIAS_POR_DEFECTO = 40          # ~ día 10 del mes siguiente
 MIN_CARGAS = 2                 # cargas con fecha necesarias para usar la mediana
 MARGEN_EMISION = 3             # días entre la emisión de la boleta y la carga
@@ -109,7 +105,15 @@ def _clientes():
     )
 
 
-def _admins():
+def _correo_cliente_de(user) -> str:
+    """El correo de reportes y avisos de la ficha; si no hay, el de la cuenta."""
+    perfil = getattr(user, "profile", None)
+    return ((perfil.report_email if perfil else "") or user.email or "").strip()
+
+
+def _admins(config: ConfiguracionAvisos):
+    if config.lista_correos_admin:
+        return config.lista_correos_admin
     return list(
         User.objects.filter(is_active=True)
         .filter(Q(role=User.Roles.ADMIN) | Q(is_superuser=True))
@@ -124,7 +128,7 @@ def _url(nombre: str, *args) -> str:
 
 def _correo_cliente(p: Pendiente) -> tuple[str, str]:
     nombre = p.user.first_name or p.user.username
-    asunto = f"Recordatorio: registra tu consumo de {p.etiqueta}"
+    asunto = f"Recordatorio: registra tu consumo de {p.etiqueta.lower()}"
     cuerpo = (
         f"Hola {nombre}:\n\n"
         f"Aún no vemos registrado tu consumo de {p.etiqueta.lower()}. "
@@ -163,22 +167,24 @@ def ejecutar(hoy: datetime.date | None = None, *, enviar: bool = True) -> Result
     """Revisa a todos los clientes y envía los avisos que correspondan.
     Con ``enviar=False`` solo informa qué se enviaría (no registra nada)."""
     hoy = hoy or timezone.localdate()
+    config = ConfiguracionAvisos.actual()
     a_clientes, a_admin = [], []
 
     for user in _clientes():
         p = pendiente(user)
-        if p is None or p.atraso(hoy) < GRACIA:
+        if p is None or p.atraso(hoy) < config.recordatorio_gracia:
             continue
         previos = RecordatorioEnviado.objects.filter(user=user, year=p.year, month=p.month)
         al_cliente = list(previos.filter(tipo=RecordatorioEnviado.Tipo.CLIENTE).order_by("enviado"))
 
-        if user.email and len(al_cliente) < MAX_CLIENTE and (
-            not al_cliente or (hoy - timezone.localtime(al_cliente[-1].enviado).date()).days >= ESPACIO
+        correo = _correo_cliente_de(user)
+        if correo and len(al_cliente) < config.recordatorio_maximo and (
+            not al_cliente or (hoy - timezone.localtime(al_cliente[-1].enviado).date()).days >= config.recordatorio_espacio
         ):
             a_clientes.append(p)
 
         ya_avisado = previos.filter(tipo=RecordatorioEnviado.Tipo.ADMIN).exists()
-        if p.atraso(hoy) >= ESCALAR and not ya_avisado and (al_cliente or not user.email):
+        if p.atraso(hoy) >= config.recordatorio_escalar and not ya_avisado and (al_cliente or not correo):
             a_admin.append(p)
 
     # Se registra con la fecha "hoy" usada (sirve para simular con --fecha).
@@ -186,11 +192,11 @@ def ejecutar(hoy: datetime.date | None = None, *, enviar: bool = True) -> Result
     if enviar:
         for p in a_clientes:
             asunto, cuerpo = _correo_cliente(p)
-            send_mail(asunto, cuerpo, None, [p.user.email])
+            send_mail(asunto, cuerpo, None, [_correo_cliente_de(p.user)])
             RecordatorioEnviado.objects.create(
                 user=p.user, year=p.year, month=p.month, tipo=RecordatorioEnviado.Tipo.CLIENTE, enviado=cuando,
             )
-        destinatarios = _admins()
+        destinatarios = _admins(config)
         if a_admin and destinatarios:
             asunto, cuerpo = _correo_admin(a_admin, hoy)
             send_mail(asunto, cuerpo, None, destinatarios)

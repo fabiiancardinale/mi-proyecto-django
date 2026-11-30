@@ -27,18 +27,20 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import boletas, importar_excel, lector_boletas, months, recordatorios, reports, services
+from . import boletas, importar_excel, lector_boletas, months, recordatorios, reportes_auto, reports, services
 from .forms import (
     AdminCreateUserForm,
     AdminEditUserForm,
     AdminGasConsumptionForm,
+    ConfiguracionAvisosForm,
     GasConsumptionForm,
     LoginForm,
+    NotificacionesForm,
     PreferenciasReporteForm,
     ProfileForm,
     ProfilePanelForm,
 )
-from .models import GasConsumption, Profile, User
+from .models import ConfiguracionAvisos, GasConsumption, Profile, RecordatorioEnviado, ReporteEnviado, User
 
 # =============================================================================
 # Permisos por rol
@@ -254,6 +256,7 @@ def usuario_detalle(request: HttpRequest, pk: int) -> HttpResponse:
         "antes_despues": services.antes_despues(cliente),
         **_contexto_lector(form),
         "pendiente": recordatorios.pendiente(cliente),
+        **_contexto_notificaciones(cliente),
         "series": services.series_por_anio(cliente),
         "rows": filas,
         "years_in_rows": sorted({f.year for f in filas}, reverse=True),
@@ -490,6 +493,112 @@ def guardar_boletas(request: HttpRequest) -> JsonResponse:
 def boleta_firmada(request: HttpRequest, token: str) -> HttpResponse:
     """Enlace temporal que usa la app para abrir la boleta en el navegador."""
     return boletas.respuesta(boletas.desde_enlace(token))
+
+# =============================================================================
+# Notificaciones del cliente y configuración general
+# =============================================================================
+BASE_FECHA_HABITUAL = {
+    "historial": "según cuándo carga habitualmente",
+    "emision": "estimada con la emisión de sus boletas",
+    "defecto": "estimada (aún no hay historial)",
+}
+
+
+def _contexto_notificaciones(cliente: User, form=None) -> dict:
+    perfil = getattr(cliente, "profile", None)
+    config = ConfiguracionAvisos.actual()
+    hoy = timezone.localdate()
+    envios = sorted(
+        [
+            *({"fecha": a.enviado, "tipo": "Recordatorio" if a.tipo == "cliente" else "Aviso al admin",
+               "detalle": f"{months.etiqueta(a.month)} {a.year}", "ok": True}
+              for a in RecordatorioEnviado.objects.filter(user=cliente)[:15]),
+            *({"fecha": r.enviado, "tipo": f"Reporte {r.get_tipo_display().lower()}",
+               "detalle": f"{r.destino} · {r.formato.upper()}", "ok": r.ok, "error": r.error}
+              for r in ReporteEnviado.objects.filter(user=cliente)[:15]),
+        ],
+        key=lambda e: e["fecha"], reverse=True,
+    )[:15]
+    pendiente = recordatorios.pendiente(cliente)
+    return {
+        "notif_form": form or NotificacionesForm(instance=perfil),
+        "config": config,
+        "envios": envios,
+        "proximo_reporte": reportes_auto.proximo_envio(
+            perfil.report_frequency if perfil else "off", hoy, config.dia_envio_reportes
+        ) if config.reportes_activos else None,
+        "base_fecha": BASE_FECHA_HABITUAL.get(pendiente.base, "") if pendiente else "",
+    }
+
+
+@admin_required
+@require_POST
+def guardar_notificaciones(request: HttpRequest, pk: int) -> HttpResponse:
+    cliente = get_object_or_404(User, pk=pk)
+    perfil, _ = Profile.objects.get_or_create(user=cliente)
+    form = NotificacionesForm(request.POST, instance=perfil)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Notificaciones guardadas.")
+    else:
+        messages.error(request, " ".join(e for lista in form.errors.values() for e in lista))
+    return redirect(reverse("usuario_detalle", args=[pk]) + "#notificaciones")
+
+
+@admin_required
+@require_POST
+def enviar_reporte_cliente(request: HttpRequest, pk: int) -> HttpResponse:
+    """Botón "Enviar reporte ahora" de la pestaña Notificaciones."""
+    cliente = get_object_or_404(User.objects.select_related("profile"), pk=pk)
+    try:
+        envio = reportes_auto.enviar_manual(cliente)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        if envio.ok:
+            messages.success(request, f"Reporte enviado a {envio.destino}.")
+        else:
+            messages.error(request, f"No se pudo enviar el reporte: {envio.error}")
+    return redirect(reverse("usuario_detalle", args=[pk]) + "#notificaciones")
+
+
+@admin_required
+def configuracion(request: HttpRequest) -> HttpResponse:
+    """Ajustes generales de recordatorios, reportes y avisos al administrador."""
+    config = ConfiguracionAvisos.actual()
+    if request.method == "POST":
+        form = ConfiguracionAvisosForm(request.POST, instance=config)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Configuración guardada.")
+            return redirect("configuracion")
+        messages.error(request, "Revisa los datos marcados.")
+    else:
+        form = ConfiguracionAvisosForm(instance=config)
+
+    hoy = timezone.localdate()
+    clientes = User.objects.filter(role=User.Roles.USER, is_active=True, is_superuser=False)
+    hoy_recordatorios = recordatorios.ejecutar(hoy, enviar=False)
+    hoy_reportes = reportes_auto.ejecutar(hoy, enviar_correos=False)
+    return render(request, "admin/configuracion.html", {
+        "form": form,
+        "config": config,
+        "conteo": {
+            "clientes": clientes.count(),
+            "recordatorios": clientes.filter(profile__recordatorios_activos=True).count(),
+            "reportes": clientes.exclude(profile__report_frequency=Profile.FrecuenciaReporte.NUNCA).count(),
+        },
+        "admins_por_defecto": recordatorios._admins(ConfiguracionAvisos(correos_admin="")),
+        "hoy": {
+            "recordatorios": hoy_recordatorios.clientes,
+            "admin": hoy_recordatorios.admin,
+            "reportes": hoy_reportes,
+        },
+        "envios_hoy": len(hoy_recordatorios.clientes) + len(hoy_reportes),
+        # Sin SMTP (desarrollo), los correos solo se escriben en el log del servidor.
+        "correo_configurado": "smtp" in settings.EMAIL_BACKEND,
+    })
+
 
 # =============================================================================
 # Gestion de usuarios

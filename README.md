@@ -26,6 +26,29 @@ recarga solo. MySQL queda accesible desde el PC en `localhost:3307`
 Los ajustes propios de cada PC van en `.env.local` (no se sube a git):
 copia `.env.local.example` como `.env.local` y complétalo.
 
+### Probar los correos (Mailpit)
+
+En local, todo lo que envía la plataforma (recordatorios, avisos al
+administrador, reportes) queda atrapado en **Mailpit** y no llega a nadie de
+verdad. Para verlos, abre **http://localhost:8025**.
+
+Formas de generar correos:
+
+- Ficha de un cliente → pestaña **Notificaciones** → "Enviar reporte ahora".
+- La tarea diaria, simulando una fecha (así se ve qué llegaría ese día):
+
+  ```bash
+  docker compose exec web python manage.py tareas_diarias --simular --fecha 2026-12-05   # solo lista
+  docker compose exec web python manage.py tareas_diarias --fecha 2026-12-05             # envía a Mailpit
+  ```
+
+Los envíos quedan registrados (no se repiten). Para volver a probar el mismo
+día, borra los registros de prueba:
+
+```bash
+docker compose exec web python manage.py shell -c "from accounts.models import RecordatorioEnviado, ReporteEnviado; RecordatorioEnviado.objects.all().delete(); ReporteEnviado.objects.all().delete()"
+```
+
 ### Probar la app en un teléfono contra el servidor local
 
 Así se prueba todo sin tocar el servidor de producción.

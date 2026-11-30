@@ -23,6 +23,9 @@
         <a href="{% url 'usuarios_lista' %}" class="nav-item {% if vista == 'usuarios_lista' or vista == 'create_user' or vista == 'usuario_detalle' %}is-active{% endif %}">
           <i class="fas fa-users"></i><span>Clientes</span>
         </a>
+        <a href="{% url 'configuracion' %}" class="nav-item {% if vista == 'configuracion' %}is-active{% endif %}">
+          <i class="fas fa-sliders"></i><span>Configuración</span>
+        </a>
       {% endif %}
       <span class="nav-section">Mi cuenta</span>
       <a href="{% url 'user_dashboard' %}" class="nav-item {% if vista == 'user_dashboard' %}is-active{% endif %}">

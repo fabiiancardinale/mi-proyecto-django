@@ -41,6 +41,7 @@
   <button type="button" class="page-tab" data-pestana="resumen" role="tab"><i class="fas fa-chart-line"></i> Resumen</button>
   <button type="button" class="page-tab" data-pestana="registros" role="tab"><i class="fas fa-table-list"></i> Registros <span class="count">{{ r.total_registros }}</span></button>
   <button type="button" class="page-tab" data-pestana="datos" role="tab"><i class="fas fa-id-card"></i> Datos del cliente</button>
+  <button type="button" class="page-tab" data-pestana="notificaciones" role="tab"><i class="fas fa-bell"></i> Notificaciones</button>
 </nav>
 
 <!-- ---------------------------- Resumen ---------------------------- -->
@@ -104,6 +105,11 @@
       </section>
     </div>
   </div>
+</section>
+
+<!-- -------------------------- Notificaciones -------------------------- -->
+<section class="tab-panel" data-panel="notificaciones" role="tabpanel" hidden>
+  {% include "admin/_notificaciones.html" %}
 </section>
 
 {% with titulo="Registrar consumo · "|add:cliente.username %}

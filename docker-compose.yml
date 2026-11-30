@@ -4,6 +4,7 @@
 #   docker compose exec web python manage.py datos_demo
 #   docker compose exec web python manage.py test
 #   docker compose logs -f web            ver el servidor
+#   http://localhost:8025                  correos enviados (Mailpit, no salen a internet)
 #   docker compose down                   apagar (los datos se conservan)
 #   docker compose down -v                apagar y BORRAR la base local
 #
@@ -49,6 +50,12 @@ services:
       DJANGO_SSL_REDIRECT: "False"
       DJANGO_USAR_SQLITE: "False"
       DJANGO_PERMITIR_DATOS_DEMO: "True"
+      # Correos de prueba: todo lo que envía la plataforma queda atrapado en
+      # Mailpit (http://localhost:8025) y no llega a nadie de verdad.
+      EMAIL_HOST: mailpit
+      EMAIL_PUERTO: "1025"
+      EMAIL_USAR_TLS: "False"
+      DJANGO_SITIO_URL: http://localhost:8000
       DB_NOMBRE: ematel
       DB_USUARIO: ematel
       DB_PASSWORD: ematel-local
@@ -62,6 +69,17 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  # Bandeja de correos de prueba: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    ports:
+      - "8025:8025"   # página para ver los correos
+      - "1025:1025"   # SMTP al que envía Django
+    environment:
+      MP_MAX_MESSAGES: 500
 
 volumes:
   db_data:

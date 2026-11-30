@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import re
+
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.utils import timezone
 
 from . import months
-from .models import GasConsumption, Profile, User, sumar_meses
+from .models import ConfiguracionAvisos, GasConsumption, Profile, User, sumar_meses
 
 CLASE_CAMPO = "input"
 
@@ -311,3 +313,80 @@ class AdminGasConsumptionForm(GasConsumptionForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         _aplicar_clase(self)
+
+
+class NotificacionesForm(forms.ModelForm):
+    """Pestaña "Notificaciones" de la ficha: correo de reportes, frecuencia,
+    formato y recordatorios de carga del cliente."""
+
+    class Meta:
+        model = Profile
+        fields = ("report_email", "report_frequency", "report_format", "recordatorios_activos")
+        labels = {
+            "report_email": "Correo para reportes y avisos",
+            "report_frequency": "Reporte automático",
+            "report_format": "Formato del reporte",
+            "recordatorios_activos": "Recordarle cuando no cargue el consumo a tiempo",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["report_email"].required = False
+        for nombre, campo in self.fields.items():
+            if nombre != "recordatorios_activos":
+                css = campo.widget.attrs.get("class", "")
+                campo.widget.attrs["class"] = f"{css} {CLASE_CAMPO}".strip()
+
+
+class ConfiguracionAvisosForm(forms.ModelForm):
+    """Página Configuración del administrador."""
+
+    class Meta:
+        model = ConfiguracionAvisos
+        fields = (
+            "correos_admin", "recordatorio_gracia", "recordatorio_espacio", "recordatorio_maximo",
+            "recordatorio_escalar", "reportes_activos", "dia_envio_reportes",
+        )
+        widgets = {
+            "correos_admin": forms.Textarea(attrs={"rows": 3, "placeholder": "jefe@ematel.cl\nsoporte@ematel.cl"}),
+            "recordatorio_gracia": forms.NumberInput(attrs={"min": 0, "max": 30}),
+            "recordatorio_espacio": forms.NumberInput(attrs={"min": 1, "max": 30}),
+            "recordatorio_maximo": forms.NumberInput(attrs={"min": 0, "max": 10}),
+            "recordatorio_escalar": forms.NumberInput(attrs={"min": 1, "max": 90}),
+            "dia_envio_reportes": forms.NumberInput(attrs={"min": 1, "max": 28}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nombre, campo in self.fields.items():
+            if nombre != "reportes_activos":
+                css = campo.widget.attrs.get("class", "")
+                campo.widget.attrs["class"] = f"{css} {CLASE_CAMPO}".strip()
+
+    def clean_correos_admin(self) -> str:
+        from django.core.validators import validate_email
+
+        texto = self.cleaned_data.get("correos_admin") or ""
+        correos = [c for c in re.split(r"[\s,;]+", texto) if c]
+        malos = []
+        for c in correos:
+            try:
+                validate_email(c)
+            except forms.ValidationError:
+                malos.append(c)
+        if malos:
+            raise forms.ValidationError(f"Correo no válido: {', '.join(malos)}")
+        return "\n".join(correos)
+
+    def clean_dia_envio_reportes(self) -> int:
+        dia = self.cleaned_data["dia_envio_reportes"]
+        if not 1 <= dia <= 28:
+            raise forms.ValidationError("Elige un día entre 1 y 28 (existe en todos los meses).")
+        return dia
+
+    def clean(self):
+        datos = super().clean()
+        gracia, escalar = datos.get("recordatorio_gracia"), datos.get("recordatorio_escalar")
+        if gracia is not None and escalar is not None and escalar < gracia:
+            self.add_error("recordatorio_escalar", "El aviso al administrador debe ir después del primer recordatorio.")
+        return datos
