@@ -53,10 +53,9 @@ Windows o Chrome).
 
 ### ¿A qué servidor se conecta?
 
-Por defecto a `http://82.25.79.89`. Se puede cambiar de dos formas:
-
-- **En la app:** pantalla de inicio de sesión → «Servidor».
-- **Al compilar:** `flutter run --dart-define=API_URL=http://...`
+A `http://82.25.79.89` (el VPS). La dirección queda fija al compilar: la app no
+muestra ningún campo para cambiarla. Para otro servidor, compila con
+`flutter run --dart-define=API_URL=http://...` (o `flutter build apk ...`).
 
 Para probar contra el Django de tu computador (`python manage.py runserver`):
 

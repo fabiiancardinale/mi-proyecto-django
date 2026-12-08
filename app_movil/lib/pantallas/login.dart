@@ -20,7 +20,6 @@ class _PantallaLoginState extends State<PantallaLogin> {
   final _form = GlobalKey<FormState>();
   final _usuario = TextEditingController();
   final _clave = TextEditingController();
-  late final _servidor = TextEditingController(text: widget.api.servidor);
   bool _cargando = false;
   bool _verClave = false;
   String? _error;
@@ -35,7 +34,6 @@ class _PantallaLoginState extends State<PantallaLogin> {
   void dispose() {
     _usuario.dispose();
     _clave.dispose();
-    _servidor.dispose();
     super.dispose();
   }
 
@@ -46,7 +44,7 @@ class _PantallaLoginState extends State<PantallaLogin> {
       _error = null;
     });
     try {
-      await widget.api.iniciarSesion(_usuario.text.trim(), _clave.text, servidor: _servidor.text);
+      await widget.api.iniciarSesion(_usuario.text.trim(), _clave.text);
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => PantallaInicio(api: widget.api)),
@@ -129,25 +127,6 @@ class _PantallaLoginState extends State<PantallaLogin> {
                                     ? const SizedBox(
                                         width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                                     : const Text('Entrar'),
-                              ),
-                              const SizedBox(height: 8),
-                              Theme(
-                                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                                child: ExpansionTile(
-                                  tilePadding: EdgeInsets.zero,
-                                  title: Text('Servidor', style: t.bodySmall?.copyWith(color: Colores.textoSuave)),
-                                  children: [
-                                    TextFormField(
-                                      controller: _servidor,
-                                      keyboardType: TextInputType.url,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Dirección del servidor',
-                                        helperText: 'Ej.: http://82.25.79.89 · Emulador Android: http://10.0.2.2:8000',
-                                      ),
-                                      validator: (v) => (v ?? '').trim().isEmpty ? 'Ingresa la dirección' : null,
-                                    ),
-                                  ],
-                                ),
                               ),
                             ],
                           ),

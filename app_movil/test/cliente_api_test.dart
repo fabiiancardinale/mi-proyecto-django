@@ -26,6 +26,21 @@ void main() {
     expect(otra.servidor, 'http://82.25.79.89');
   });
 
+  test('ignora el servidor que guardaban las versiones anteriores', () async {
+    // Mismo servidor que el fijo: la sesión sigue.
+    FlutterSecureStorage.setMockInitialValues({'access': 'a', 'refresh': 'r', 'servidor': '$servidorPorDefecto/'});
+    final igual = ClienteApi();
+    expect(await igual.cargar(), isTrue);
+    expect(igual.servidor, servidorPorDefecto);
+
+    // Otro servidor (p. ej. uno de pruebas): se cierra la sesión.
+    FlutterSecureStorage.setMockInitialValues({'access': 'a', 'refresh': 'r', 'servidor': 'http://192.168.1.50:8000'});
+    final otro = ClienteApi();
+    expect(await otro.cargar(), isFalse);
+    expect(otro.servidor, servidorPorDefecto);
+    expect(await const FlutterSecureStorage().read(key: 'servidor'), isNull);
+  });
+
   test('si la conexión se corta una vez, reintenta y funciona', () async {
     var llamadas = 0;
     final api = ClienteApi(cliente: MockClient((r) async {

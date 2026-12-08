@@ -76,9 +76,9 @@ como "Pública"); en PowerShell como administrador:
 New-NetFirewallRule -DisplayName "EMATEL local 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Any
 ```
 
-Si la IP del PC cambia, no hace falta otro APK: en la pantalla de inicio de
-sesión de la app, el campo "Servidor" permite escribir la nueva. Solo hay que
-actualizar `DJANGO_IP_LOCAL` y repetir `docker compose up -d`.
+Si la IP del PC cambia, hay que actualizar `DJANGO_IP_LOCAL`, repetir
+`docker compose up -d` y compilar otro APK con la IP nueva: la app ya no permite
+cambiar el servidor desde el inicio de sesión.
 
 ## Ver el proyecto en local sin Docker
 

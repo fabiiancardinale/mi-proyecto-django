@@ -14,7 +14,7 @@ http.Response _json(Object cuerpo, [int codigo = 200]) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() => FlutterSecureStorage.setMockInitialValues({'access': 'a', 'refresh': 'r', 'servidor': 'http://s'}));
+  setUp(() => FlutterSecureStorage.setMockInitialValues({'access': 'a', 'refresh': 'r'}));
 
   testWidgets('la revisión se dibuja sin errores de diseño', (tester) async {
     await initializeDateFormatting('es_CL');

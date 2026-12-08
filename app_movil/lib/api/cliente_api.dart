@@ -44,21 +44,34 @@ class ClienteApi {
   /// Subir archivos y la lectura con IA de varias boletas pueden tardar más.
   static const _tiempoArchivos = Duration(seconds: 120);
 
+  /// Fijo al compilar (API_URL). Los usuarios no lo pueden cambiar.
   String servidor = servidorPorDefecto;
   String? _access;
   String? _refresh;
 
   bool get tieneSesion => _refresh != null;
 
-  /// Recupera servidor y tokens guardados. Devuelve true si hay sesión.
+  /// Recupera los tokens guardados. Devuelve true si hay sesión.
   Future<bool> cargar() async {
-    servidor = await _almacen.read(key: 'servidor') ?? servidorPorDefecto;
+    // Las versiones anteriores dejaban elegir el servidor en el login y lo
+    // guardaban. Ahora es fijo: se ignora lo guardado y se borra.
+    servidor = servidorPorDefecto;
+    final guardado = await _almacen.read(key: 'servidor');
+    if (guardado != null) {
+      await _almacen.delete(key: 'servidor');
+      if (_normalizar(guardado) != servidor) {
+        // La sesión era de otro servidor: no sirve en este.
+        await _almacen.delete(key: 'access');
+        await _almacen.delete(key: 'refresh');
+      }
+    }
     _access = await _almacen.read(key: 'access');
     _refresh = await _almacen.read(key: 'refresh');
     return tieneSesion;
   }
 
-  Future<void> iniciarSesion(String usuario, String clave, {required String servidor}) async {
+  /// [servidor] solo existe para las pruebas; la app usa siempre el fijo.
+  Future<void> iniciarSesion(String usuario, String clave, {String servidor = servidorPorDefecto}) async {
     this.servidor = _normalizar(servidor);
     final r = await _enviar(() => _http.post(
           _uri('/api/auth/token/'),
@@ -71,7 +84,6 @@ class ClienteApi {
     final datos = _decodificar(r) as Map<String, dynamic>;
     _access = datos['access'] as String;
     _refresh = datos['refresh'] as String;
-    await _almacen.write(key: 'servidor', value: this.servidor);
     await _almacen.write(key: 'access', value: _access);
     await _almacen.write(key: 'refresh', value: _refresh);
   }
